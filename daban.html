@@ -193,7 +193,7 @@ a.home{color:#fff;text-decoration:none;display:block;text-align:center}
     if (q.t === 'G' && (q.limit > 0 || q.shield > 0)) { if (by && by.id > 0) removeAttacker(st, by); return 0; }   // 無敵：攻擊者反被殺
     st.b[y][x] = null; st.caps[q.c].push({t: q.t, summoned: !!q.summoned});
     if (opt && opt.eat && by && by.id > 0 && !q.shadow) by.talent += 1;
-    if (q.t === 'S' && !q.summoned && !q.shadow) st.delayed.push({kind: 'respawn', c: q.c, sx: x, sy: y, due: st.ply + 2, cells: null});   // 在陣亡的位置重生
+    if (q.t === 'S' && !q.summoned && !q.shadow && q.talent >= ULT_COST) st.delayed.push({kind: 'respawn', c: q.c, sx: x, sy: y, due: st.ply + 2, cells: null, talent: q.talent - ULT_COST});   // 要有大招（耗 1 點）才能在陣亡的位置重生
     if (q.t === 'G') st.over = {winner: by ? by.c : opp(q.c), msg: `${q.c === 'r' ? '紅帥' : '黑將'}被吃`};
     return 1;
   }
@@ -353,7 +353,7 @@ a.home{color:#fff;text-decoration:none;display:block;text-align:center}
         for (const [x, y] of d.cells) k += killAt(st, x, y, by, {noGeneral: true});
         msg(`${d.kind === 'shell' ? '砲彈落下' : '子彈分裂'}，殺掉 ${k} 子`); if (k) game.killedThisTurn = true;
       } else if (d.kind === 'respawn') {
-        const s = mkP('S', d.c, {sx: d.sx, sy: d.sy}); const q = st.b[d.sy][d.sx];
+        const s = mkP('S', d.c, {sx: d.sx, sy: d.sy, talent: d.talent || 0}); const q = st.b[d.sy][d.sx];
         if (!q) { st.b[d.sy][d.sx] = s; msg(`${d.c === 'r' ? '紅' : '黑'}兵在 (${d.sx},${d.sy}) 重生`); }
         else if (q.c !== d.c && (killAt(st, d.sx, d.sy, s, {eat: true}), !st.b[d.sy][d.sx])) { st.b[d.sy][d.sx] = s; game.killedThisTurn = true; msg(`${d.c === 'r' ? '紅' : '黑'}兵在 (${d.sx},${d.sy}) 重生並吃掉 ${sym(q)}`); }
         else { const e = nearestEmpty(st, d.sx, d.sy); if (e) { st.b[e[1]][e[0]] = s; msg(`${d.c === 'r' ? '紅' : '黑'}兵在 (${e[0]},${e[1]}) 重生`); } }
@@ -712,7 +712,7 @@ a.home{color:#fff;text-decoration:none;display:block;text-align:center}
     if (q.t === 'G' && (q.limit > 0 || q.shield > 0)) { if (by && by.id > 0) removeAttacker(st, by); return 0; }   // 無敵：攻擊者反被殺
     st.b[y][x] = null; st.caps[q.c].push({t: q.t, summoned: !!q.summoned});
     if (opt && opt.eat && by && by.id > 0 && !q.shadow) by.talent += 1;
-    if (q.t === 'S' && !q.summoned && !q.shadow) st.delayed.push({kind: 'respawn', c: q.c, sx: x, sy: y, due: st.ply + 2, cells: null});   // 在陣亡的位置重生
+    if (q.t === 'S' && !q.summoned && !q.shadow && q.talent >= ULT_COST) st.delayed.push({kind: 'respawn', c: q.c, sx: x, sy: y, due: st.ply + 2, cells: null, talent: q.talent - ULT_COST});   // 要有大招（耗 1 點）才能在陣亡的位置重生
     if (q.t === 'G') st.over = {winner: by ? by.c : opp(q.c), msg: `${q.c === 'r' ? '紅帥' : '黑將'}被吃`};
     return 1;
   }
@@ -872,7 +872,7 @@ a.home{color:#fff;text-decoration:none;display:block;text-align:center}
         for (const [x, y] of d.cells) k += killAt(st, x, y, by, {noGeneral: true});
         msg(`${d.kind === 'shell' ? '砲彈落下' : '子彈分裂'}，殺掉 ${k} 子`); if (k) game.killedThisTurn = true;
       } else if (d.kind === 'respawn') {
-        const s = mkP('S', d.c, {sx: d.sx, sy: d.sy}); const q = st.b[d.sy][d.sx];
+        const s = mkP('S', d.c, {sx: d.sx, sy: d.sy, talent: d.talent || 0}); const q = st.b[d.sy][d.sx];
         if (!q) { st.b[d.sy][d.sx] = s; msg(`${d.c === 'r' ? '紅' : '黑'}兵在 (${d.sx},${d.sy}) 重生`); }
         else if (q.c !== d.c && (killAt(st, d.sx, d.sy, s, {eat: true}), !st.b[d.sy][d.sx])) { st.b[d.sy][d.sx] = s; game.killedThisTurn = true; msg(`${d.c === 'r' ? '紅' : '黑'}兵在 (${d.sx},${d.sy}) 重生並吃掉 ${sym(q)}`); }
         else { const e = nearestEmpty(st, d.sx, d.sy); if (e) { st.b[e[1]][e[0]] = s; msg(`${d.c === 'r' ? '紅' : '黑'}兵在 (${e[0]},${e[1]}) 重生`); } }
@@ -1148,7 +1148,7 @@ const SKILL = {
   R: {n: '一般：直線任意格。', u: '直線衝撞：吃第一個撞到的敵人並停下，撞完眩暈周圍九宮格敵人。', ln: '同一般；吃到敵人可再加一步（上限一步）。', lu: '橫掃：8 方向衝，最多殺沿途 3 個敵人（停下那格的敵人算吃）。'},
   H: {n: '一般：走日字，馬腳被塞不能走。', u: '直線衝撞：吃第一個撞到的敵人並停下，沒人就衝到牆邊。', ln: '馬腳被敵人塞住時，殺掉他並照走；吃到敵人可再加一步。', lu: '直線衝撞後，可再接一次極限一般技能。'},
   C: {n: '一般：直線走，隔一子才能吃。', u: '轟擊：向上下左右各發一發砲彈，下一手落在距離一格的四個十字格，殺掉敵人（不含帥將）。', ln: '跳吃後，殺掉落點周圍九宮格的敵人（單純走一步不爆）。', lu: '轟擊加爆破：不用炮架，殺掉同行同列任一敵人，目標周圍九宮格也殺掉（不含帥將）。'},
-  S: {n: '一般：向前一步，過河後可左右。被擊殺後，雙方各走一手後自動在陣亡的位置重生（不耗點）。', u: '（被動）自動重生，沒有主動大招。', ln: '每回合 2 步，吃到敵人再 +2 步（可疊加）。', lu: '召回已陣亡的兵為「暗影」：放在周圍 5×5 空格（不可在敵方宮殿），不耗步數，不會自然消失，被敵人吃掉不給對方點數；己方棋子吃掉自己的暗影，暗影變成 1 點，加上它吃敵人累積的點數，全給那顆棋。（極限威能只要 2 點）'}
+  S: {n: '一般：向前一步，過河後可左右。被擊殺時若有天賦點（有大招），耗 1 點，雙方各走一手後在陣亡的位置重生，剩下的點數帶回來。', u: '（被動）重生：需要至少 1 點天賦，被殺時自動發動，沒有主動大招。', ln: '每回合 2 步，吃到敵人再 +2 步（可疊加）。', lu: '召回已陣亡的兵為「暗影」：放在周圍 5×5 空格（不可在敵方宮殿），不耗步數，不會自然消失，被敵人吃掉不給對方點數；己方棋子吃掉自己的暗影，暗影變成 1 點，加上它吃敵人累積的點數，全給那顆棋。（極限威能只要 2 點）'}
 };
 function newGame() { game = X.newGame(); sel = null; mode = 'move'; acts = []; lastMove = null; $('log').innerHTML = ''; $('ov').classList.remove('show'); addLog('— 新遊戲，紅方先行 —' + (aiColor() ? `（電腦執${COLN[aiColor()]}，${$('selLv').selectedOptions[0].textContent}）` : '')); render(); aiToken++; thinking = false; setTimeout(maybeAI, 300); }
 function addLog(t) { const d = document.createElement('div'); d.textContent = t; $('log').appendChild(d); $('log').scrollTop = 1e9; }
