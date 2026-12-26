@@ -62,11 +62,13 @@ button:disabled{opacity:.4;cursor:default}
 .box h2{margin:0 0 8px;font-size:28px}.box p{margin:6px 0 14px;color:#cdd3df}
 .toast{position:fixed;left:50%;top:14%;transform:translateX(-50%);background:#000c;color:#fff;padding:8px 16px;border-radius:999px;font-size:15px;z-index:40;opacity:0;transition:opacity .25s;pointer-events:none}
 .toast.show{opacity:1}
+.opts{display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap}.opts select{flex:1;min-width:120px;background:#1b2233;color:#e8ecf5;border:1px solid var(--line);border-radius:8px;padding:7px 8px;font-size:14px}
+.think{color:#ffd54a;margin-left:10px}
 a.home{color:#fff;text-decoration:none;display:block;text-align:center}
 </style></head><body>
 <header>
   <h1>大盤大招版象棋</h1>
-  <div class="sub">標準 9×10 大棋盤・將軍制・天賦／大招／極限威能（雙人同機）・吃才加點，殺不加點</div>
+  <div class="sub">標準 9×10 大棋盤・將軍制・天賦／大招／極限威能（雙人同機或對電腦）・吃才加點，殺不加點</div>
   <div class="credit">創作者：Gary2000　＋　© 2026</div>
 </header>
 <div id="banner" class="r"></div>
@@ -74,6 +76,8 @@ a.home{color:#fff;text-decoration:none;display:block;text-align:center}
   <div id="boardBox"><div class="board" id="board"></div></div>
   <div style="display:flex;flex-direction:column;gap:12px;align-items:center">
     <div class="panel">
+      <div class="opts"><select id="selMode"><option value="pvp">雙人同機</option><option value="red">我執紅・對電腦</option><option value="black">我執黑・對電腦</option></select>
+        <select id="selLv"><option value="1">電腦：簡單</option><option value="2">電腦：普通</option><option value="3">電腦：困難</option><option value="4" selected>電腦：最難</option></select></div>
       <div class="stats">
         <div class="stat r" id="stR">紅方天賦點<b>0</b></div><div class="stat" id="stB">黑方天賦點<b>0</b></div>
       </div>
@@ -424,7 +428,7 @@ a.home{color:#fff;text-decoration:none;display:block;text-align:center}
     }
     game.nocapNow = game.killedThisTurn ? 0 : (st.nocap + 1); st.nocap = game.nocapNow;
     game.killedThisTurn = false; game.sess = null; st.turn = opp(mover); st.ply++;
-    if (st.over) return;
+    if (st.over || game.sim) return;                      // 搜尋模擬：不記重複局面、不判將死（由搜尋自己判）
     const k = posKey(game); st.seen[k] = (st.seen[k] || 0) + 1;
     if (st.seen[k] >= 3) { st.over = {winner: null, msg: '三次重複局面，和局'}; return; }
     if (st.nocap >= NOCAP_LIMIT) { st.over = {winner: null, msg: `連續 ${NOCAP_LIMIT / 2} 回合沒有吃子，和局`}; return; }
@@ -439,6 +443,7 @@ a.home{color:#fff;text-decoration:none;display:block;text-align:center}
     if (act.kind === 'ult') p.talent -= ULT_COST;
     const had = {limit: p.limit > 0};
     const res = act.run(st);
+    if (game.sim) game.illegal = !(st.over && st.over.winner === mover) && inCheck(st, mover);
     if (res.kills > 0) game.killedThisTurn = true;
     const pos = res.moved || [act.fx, act.fy];
     let sess = game.sess || {steps: baseSteps(p), chain: false, pos, bonusUsed: false};
@@ -472,11 +477,663 @@ a.home{color:#fff;text-decoration:none;display:block;text-align:center}
     if (!moreMove) { endTurn(game); ended = true; }
     return {res, ended};
   }
+  const actKey = a => a.kind + ':' + a.fx + ',' + a.fy + '>' + a.tx + ',' + a.ty + (a.swap ? 's' : '') + (a.squad ? 'q' : '') + (a.shell ? 'h' : '') + (a.snipe ? 'n' : '') + (a.extend ? 'x' : '') + (a.summon ? 'm' : '');
+  function syncPid(st) { for (const row of st.b) for (const p of row) if (p && p.id >= PID) PID = p.id + 1; }
   function describe(act, p) { return `${sym(p)} (${act.fx},${act.fy})→(${act.tx},${act.ty})`; }
 
-  const api = {newGame, legalActions, hasAnyLegal, activateLimit, endTurn, perform, describe, posKey, canSelect, limitCost, limitTurns, W, H, ULT_COST, LIMIT_COST, LIMIT_TURNS, STUN_TURNS, NOCAP_LIMIT, NAME, TNAME, sym, opp, inB, mkP, newState, clone, at, findG, inPalace, ownSide, crossed, fwd, baseTargets, limitTargets, threatens, facing, inCheck, genActions, killAt, stunArea, killArea, relocate, stepAction, deadSoldiers, ORTH, DIAG};
+  const api = {newGame, legalActions, hasAnyLegal, activateLimit, endTurn, perform, describe, posKey, canSelect, actKey, syncPid, safeAfter, limitCost, limitTurns, W, H, ULT_COST, LIMIT_COST, LIMIT_TURNS, STUN_TURNS, NOCAP_LIMIT, NAME, TNAME, sym, opp, inB, mkP, newState, clone, at, findG, inPalace, ownSide, crossed, fwd, baseTargets, limitTargets, threatens, facing, inCheck, genActions, killAt, stunArea, killArea, relocate, stepAction, deadSoldiers, ORTH, DIAG};
   if (typeof module !== 'undefined') module.exports = api; else root.XQ = api;
 })(this);
+
+</script>
+<script>
+// 大盤大招版象棋：電腦對手（迭代加深 + alpha-beta + 靜態搜尋），可在 Node 與 Web Worker 使用
+(function (root) {
+  const X = (typeof module !== 'undefined' && typeof require === 'function') ? require('./engine.js') : root.XQ;
+  const VAL = {G: 0, R: 9, C: 4.6, H: 4.2, E: 2.0, A: 2.0, S: 1.0};
+  const MATE = 100000, INF = 1e9;
+  const LEVELS = {1: {depth: 1, ms: 60, rnd: 0.35}, 2: {depth: 2, ms: 500, rnd: 0.05}, 3: {depth: 4, ms: 2000, rnd: 0}, 4: {depth: 12, ms: 7000, rnd: 0}};
+  let nodes = 0, deadline = 0;
+  const ABORT = {abort: true};
+
+  function cloneGame(g) {
+    const s = g.sess;
+    return {st: X.clone(g.st), sess: s ? {steps: s.steps, chain: s.chain, pos: s.pos.slice(), bonusUsed: s.bonusUsed, squad: s.squad ? {ids: s.squad.ids.slice(), moved: s.squad.moved.slice()} : undefined} : null,
+      killedThisTurn: !!g.killedThisTurn, sim: true, msgs: []};
+  }
+  // 局面評價（紅方觀點）
+  function evalRed(st) {
+    let sc = 0;
+    for (let y = 0; y < X.H; y++) for (let x = 0; x < X.W; x++) {
+      const p = st.b[y][x]; if (!p) continue; let v = VAL[p.t];
+      if (p.t === 'S') {
+        const adv = p.c === 'r' ? 9 - y : y;
+        if (X.crossed(p.c, y)) v += 0.9 + 0.1 * (adv - 5); else v += 0.04 * adv;
+        if (p.summoned) v *= 0.85;
+      } else if (p.t !== 'G') v += 0.04 * (4 - Math.abs(x - 4));
+      if (p.t === 'R' || p.t === 'C' || p.t === 'H') { const adv = p.c === 'r' ? 9 - y : y; v += 0.02 * adv; }
+      v += p.talent * 0.85;
+      if (p.limit > 0) v += 1.0 * p.limit;
+      if (p.stun > 0) v -= 1.4;
+      sc += p.c === 'r' ? v : -v;
+    }
+    for (const d of st.delayed) {
+      const sg = d.c === 'r' ? 1 : -1;
+      if (d.kind === 'respawn') sc += sg * 0.8;
+      else if (d.cells) for (const [x, y] of d.cells) { const q = st.b[y][x]; if (q && q.c !== d.c) sc += sg * (VAL[q.t] || 0) * 0.7; }
+    }
+    return sc;
+  }
+  const evalPOV = st => (st.turn === 'r' ? 1 : -1) * evalRed(st) - (X.inCheck(st, st.turn) ? 0.6 : 0);
+
+  function genAll(g) {
+    const st = g.st, c = st.turn, sess = g.sess, out = [];
+    const push = (a, ord) => out.push({a, ord: ord + (sess ? 0 : Math.random() * 0.02)});
+    const scoreAct = (a, p) => { const q = X.inB(a.tx, a.ty) ? st.b[a.ty][a.tx] : null; let o = 0;
+      if (q && q.c !== c) o += 10 * VAL[q.t] + 20 - VAL[p.t]; else if (q) o -= 3;
+      if (a.kind === 'ult') o += 1.5; if (a.shell) o += 1; if (a.squad) o += 0.5; return o; };
+    for (let y = 0; y < X.H; y++) for (let x = 0; x < X.W; x++) {
+      const p = st.b[y][x]; if (!p || p.c !== c || p.stun > 0) continue;
+      let moves = true, ults = p.talent >= X.ULT_COST;
+      if (sess) {
+        if (sess.squad) { if (!X.canSelect(g, x, y)) continue; ults = false; }
+        else { if (sess.pos[0] !== x || sess.pos[1] !== y) continue; moves = sess.steps > 0; }
+      }
+      if (moves) for (const a of X.genActions(st, x, y, 'move')) push(a, scoreAct(a, p));
+      if (ults) for (const a of X.genActions(st, x, y, 'ult')) push(a, scoreAct(a, p));
+      if (!sess && p.limit === 0 && p.talent >= X.limitCost(p)) push({kind: 'limit', fx: x, fy: y, tx: x, ty: y}, 0.3);
+    }
+    if (sess && !(sess.squad && X.inCheck(st, c))) push({kind: 'end', fx: -1, fy: -1, tx: -1, ty: -1}, -5);
+    out.sort((u, v) => v.ord - u.ord);
+    return out;
+  }
+  // 套用動作；不合法回傳 null
+  function applyAct(g, a) {
+    const ch = cloneGame(g), mover = g.st.turn;
+    if (a.kind === 'limit') { if (!X.activateLimit(ch, a.fx, a.fy)) return null; return ch; }
+    if (a.kind === 'end') { X.endTurn(ch); return ch; }
+    ch.illegal = false; X.perform(ch, a);
+    return ch.illegal ? null : ch;
+  }
+  const lossFor = (st, ply) => st.over.winner === null ? 0 : (st.over.winner === st.turn ? MATE - ply : -MATE + ply);
+  function tick() { if ((++nodes & 127) === 0 && Date.now() > deadline) throw ABORT; }
+
+  function qsearch(g, alpha, beta, qd, ply) {
+    tick(); const st = g.st;
+    if (st.over) return lossFor(st, ply);
+    let stand = evalPOV(st);
+    if (g.sess || qd <= 0) return stand;
+    if (stand >= beta) return stand; if (stand > alpha) alpha = stand;
+    const c = st.turn;
+    for (const it of genAll(g)) {
+      const a = it.a; if (a.kind === 'limit' || a.kind === 'end') continue;
+      const q = X.inB(a.tx, a.ty) ? st.b[a.ty][a.tx] : null; if (!(q && q.c !== c) || a.kind === 'ult' && a.shell) continue;
+      const ch = applyAct(g, a); if (!ch) continue;
+      const sc = ch.st.turn === c ? evalPOV(ch.st) : -qsearch(ch, -beta, -alpha, qd - 1, ply + 1);
+      if (sc >= beta) return sc; if (sc > alpha) alpha = sc;
+    }
+    return alpha;
+  }
+  function search(g, depth, alpha, beta, ply) {
+    tick(); const st = g.st;
+    if (st.over) return lossFor(st, ply);
+    if (depth <= 0 && !g.sess) return qsearch(g, alpha, beta, 2, ply);
+    let best = -INF, any = false; const c = st.turn;
+    for (const it of genAll(g)) {
+      const ch = applyAct(g, it.a); if (!ch) continue; any = true;
+      const sc = ch.st.turn === c ? search(ch, depth, alpha, beta, ply + 1) : -search(ch, depth - 1, -beta, -alpha, ply + 1);
+      if (sc > best) best = sc; if (sc > alpha) alpha = sc; if (alpha >= beta) break;
+    }
+    if (!any) { return -MATE + ply; }                                       // 無合法動作＝被將死／困斃
+    return best;
+  }
+  // 根節點：回傳 {a, score, depth}
+  function choose(game, level, opt) {
+    const L = Object.assign({}, LEVELS[level] || LEVELS[3], opt || {});
+    X.syncPid(game.st);
+    const root = genAll(game); const cand = [];
+    for (const it of root) { const ch = applyAct(game, it.a); if (ch) cand.push({a: it.a, ch, sc: it.ord - 1000}); }
+    if (!cand.length) return null;
+    if (cand.length === 1) return {a: cand[0].a, score: 0, depth: 0, n: 1};
+    nodes = 0; deadline = Date.now() + L.ms;
+    let bestList = cand.slice(), done = 0; const c = game.st.turn;
+    for (let d = 1; d <= L.depth; d++) {
+      let alpha = -INF; const scored = [];
+      try {
+        for (const cd of bestList) {
+          const sc = cd.ch.st.turn === c ? search(cd.ch, d - 1, alpha, INF, 1) : -search(cd.ch, d - 1, -INF, -alpha, 1);
+          scored.push({a: cd.a, ch: cd.ch, sc}); if (sc > alpha) alpha = sc;
+        }
+        scored.sort((u, v) => v.sc - u.sc); bestList = scored; done = d;
+        if (scored[0].sc > MATE - 50) break;                             // 已找到必勝
+      } catch (e) { if (e !== ABORT) throw e; break; }
+    }
+    let pick = bestList[0];
+    if (L.rnd > 0 && Math.random() < L.rnd) pick = bestList[Math.floor(Math.random() * bestList.length)];
+    return {a: pick.a, score: pick.sc, depth: done, n: nodes};
+  }
+  const api = {choose, LEVELS, evalRed, cloneGame, genAll, applyAct, search, qsearch, setDeadline: ms => { deadline = Date.now() + ms; }};
+  if (typeof module !== 'undefined') module.exports = api; else root.XAI = api;
+})(typeof self !== 'undefined' ? self : this);
+
+</script>
+<script type="text/plain" id="engSrc">
+// 大盤大招版象棋：引擎（標準 9×10 走法 + 將軍制 + 天賦/大招/極限威能）
+(function (root) {
+  const W = 9, H = 10;
+  const ULT_COST = 1, LIMIT_COST = 3, LIMIT_TURNS = 2, STUN_TURNS = 2, NOCAP_LIMIT = 120;
+  const limitCost = p => p.t === 'S' ? 2 : LIMIT_COST;      // 兵極限威能只要 2 點
+  const limitTurns = p => p.t === 'E' ? 3 : LIMIT_TURNS;     // 相極限威能持續 3 回合
+  const NAME = {G: ['帥', '將'], A: ['仕', '士'], E: ['相', '象'], R: ['俥', '車'], H: ['傌', '馬'], C: ['炮', '包'], S: ['兵', '卒']};
+  const TNAME = {G: '帥將', A: '仕士', E: '相象', R: '俥車', H: '傌馬', C: '炮包', S: '兵卒'};
+  const sym = p => NAME[p.t][p.c === 'r' ? 0 : 1];
+  const opp = c => c === 'r' ? 'b' : 'r';
+  const inB = (x, y) => x >= 0 && x < W && y >= 0 && y < H;
+  let PID = 1;
+  const mkP = (t, c, extra) => Object.assign({id: PID++, t, c, talent: 0, limit: 0, stun: 0}, extra || {});
+
+  function newState() {
+    const b = Array.from({length: H}, () => Array(W).fill(null));
+    const back = ['R', 'H', 'E', 'A', 'G', 'A', 'E', 'H', 'R'];
+    for (let x = 0; x < W; x++) { b[0][x] = mkP(back[x], 'b'); b[9][x] = mkP(back[x], 'r'); }
+    b[2][1] = mkP('C', 'b'); b[2][7] = mkP('C', 'b'); b[7][1] = mkP('C', 'r'); b[7][7] = mkP('C', 'r');
+    for (let x = 0; x < W; x += 2) { b[3][x] = mkP('S', 'b', {sx: x, sy: 3}); b[6][x] = mkP('S', 'r', {sx: x, sy: 6}); }
+    return {b, turn: 'r', over: null, ply: 0, nocap: 0, caps: {r: [], b: []}, seen: {}, log: [], delayed: []};
+  }
+  function clone(st) {
+    const b = st.b.map(row => row.map(p => p ? Object.assign({}, p) : null));
+    return {b, turn: st.turn, over: st.over, ply: st.ply, nocap: st.nocap, caps: {r: st.caps.r.slice(), b: st.caps.b.slice()}, seen: st.seen, log: st.log, delayed: st.delayed.map(d => Object.assign({}, d, {cells: d.cells ? d.cells.map(c => c.slice()) : null}))};
+  }
+  const at = (st, x, y) => inB(x, y) ? st.b[y][x] : null;
+  function findG(st, c) { for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const p = st.b[y][x]; if (p && p.t === 'G' && p.c === c) return [x, y]; } return null; }
+  const inPalace = (c, x, y) => x >= 3 && x <= 5 && (c === 'r' ? y >= 7 : y <= 2);
+  const ownSide = (c, y) => c === 'r' ? y >= 5 : y <= 4;           // 己方半場（未過河）
+  const crossed = (c, y) => !ownSide(c, y);
+  const fwd = c => c === 'r' ? -1 : 1;
+  const ORTH = [[1, 0], [-1, 0], [0, 1], [0, -1]], DIAG = [[1, 1], [1, -1], [-1, 1], [-1, -1]];
+  const HORSE = [[1, 2], [-1, 2], [1, -2], [-1, -2], [2, 1], [2, -1], [-2, 1], [-2, -1]];
+
+  // ---------- 標準走法（只回傳目標格 [x,y]）----------
+  function baseTargets(st, x, y) {
+    const p = st.b[y][x], out = [], c = p.c;
+    const push = (nx, ny) => { if (!inB(nx, ny)) return; const q = st.b[ny][nx]; if (!q || q.c !== c || q.shadow) out.push([nx, ny]); };
+    switch (p.t) {
+      case 'G': for (const [dx, dy] of ORTH) { const nx = x + dx, ny = y + dy; if (inPalace(c, nx, ny)) push(nx, ny); }
+        if (facing(st)) out.push(findG(st, opp(c))); break;          // 飛將：對臉時可直接吃對方
+
+      case 'A': for (const [dx, dy] of DIAG) push(x + dx, y + dy); break;                 // 仕可走出九宮
+      case 'E': for (const [dx, dy] of DIAG) { const nx = x + 2 * dx, ny = y + 2 * dy; if (inB(nx, ny) && ownSide(c, ny) && !st.b[y + dy][x + dx]) push(nx, ny); } break;
+      case 'H': for (const [dx, dy] of HORSE) {
+        const lx = x + (Math.abs(dx) === 2 ? dx / 2 : 0), ly = y + (Math.abs(dy) === 2 ? dy / 2 : 0);
+        if (inB(lx, ly) && !st.b[ly][lx]) push(x + dx, y + dy);
+      } break;
+      case 'R': for (const [dx, dy] of ORTH) { let nx = x + dx, ny = y + dy; while (inB(nx, ny)) { const q = st.b[ny][nx]; if (!q) out.push([nx, ny]); else { if (q.c !== c || q.shadow) out.push([nx, ny]); break; } nx += dx; ny += dy; } } break;
+      case 'C': for (const [dx, dy] of ORTH) {
+        let nx = x + dx, ny = y + dy;
+        while (inB(nx, ny) && !st.b[ny][nx]) { out.push([nx, ny]); nx += dx; ny += dy; }
+        nx += dx; ny += dy;
+        while (inB(nx, ny)) { const q = st.b[ny][nx]; if (q) { if (q.c !== c) out.push([nx, ny]); break; } nx += dx; ny += dy; }
+      } break;
+      case 'S': push(x, y + fwd(c)); if (crossed(c, y)) { push(x + 1, y); push(x - 1, y); } break;
+    }
+    return out;
+  }
+  // 判定用：實際能吃到的格子（考慮極限威能下的差異、眩暈）
+  function threatens(st, x, y, tx, ty) {
+    const p = st.b[y][x]; if (p.stun > 0) return false;
+    if (p.limit > 0) return limitTargets(st, x, y).some(m => m.tx === tx && m.ty === ty);
+    return baseTargets(st, x, y).some(m => m[0] === tx && m[1] === ty);
+  }
+  function facing(st) {
+    const a = findG(st, 'r'), b = findG(st, 'b'); if (!a || !b || a[0] !== b[0]) return false;
+    for (let y = b[1] + 1; y < a[1]; y++) if (st.b[y][a[0]]) return false; return true;
+  }
+  function inCheck(st, c) {
+    const g = findG(st, c); if (!g) return true;
+    const gp = st.b[g[1]][g[0]]; if (gp.limit > 0 || gp.shield > 0) return false;   // 極限中的帥無敵
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const p = st.b[y][x]; if (p && p.c !== c && threatens(st, x, y, g[0], g[1])) return true; }
+    return false;
+  }
+
+  // ---------- 動作（action）：{kind,tx,ty,run(st)->result} ----------
+  // result: {kills, eats, moved:[x,y]|null}
+  // 吃 = 棋子自己走/衝到敵人所在點（+1 天賦點、可觸發「吃到再加一步」）；殺 = 其他擊殺（不給點、不加步、不殺己方、一般不殺帥將）
+  function removeAttacker(st, by) {
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const q = st.b[y][x]; if (q && q.id === by.id) { st.b[y][x] = null; st.caps[q.c].push({t: q.t, summoned: !!q.summoned}); return true; } }
+    return false;
+  }
+  function killAt(st, x, y, by, opt) {
+    const q = inB(x, y) ? st.b[y][x] : null; if (!q) return 0;
+    if (by && q.c === by.c) {                                    // 吃己方暗影兵：暗影變成自己的天賦點
+      if (!(opt && opt.eat && q.shadow && by.id > 0)) return 0;
+      st.b[y][x] = null; st.caps[q.c].push({t: q.t, summoned: true}); by.talent += 1 + (q.talent || 0); return 1;
+    }
+    if (opt && opt.noGeneral && q.t === 'G') return 0;
+    if (q.t === 'G' && (q.limit > 0 || q.shield > 0)) { if (by && by.id > 0) removeAttacker(st, by); return 0; }   // 無敵：攻擊者反被殺
+    st.b[y][x] = null; st.caps[q.c].push({t: q.t, summoned: !!q.summoned});
+    if (opt && opt.eat && by && by.id > 0 && !q.shadow) by.talent += 1;
+    if (q.t === 'S' && !q.summoned && !q.shadow && q.sx !== undefined) st.delayed.push({kind: 'respawn', c: q.c, sx: q.sx, sy: q.sy, due: st.ply + 2, cells: null});
+    if (q.t === 'G') st.over = {winner: by ? by.c : opp(q.c), msg: `${q.c === 'r' ? '紅帥' : '黑將'}被吃`};
+    return 1;
+  }
+  function stunArea(st, cx, cy, c) {
+    let n = 0;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const q = at(st, cx + dx, cy + dy); if (q && q.c !== c) { q.stun = STUN_TURNS; n++; } }
+    return n;
+  }
+  function killArea(st, cx, cy, by) {
+    let n = 0;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { if (dx || dy) n += killAt(st, cx + dx, cy + dy, by, {noGeneral: true}); }
+    return n;
+  }
+  function relocate(st, fx, fy, tx, ty) { const p = st.b[fy][fx]; st.b[fy][fx] = null; st.b[ty][tx] = p; return p; }
+  function stepAction(st, fx, fy, tx, ty, extra) {            // 一般「走/吃」
+    const p = st.b[fy][fx]; const eats = killAt(st, tx, ty, p, {eat: true}); let kills = eats;
+    if (st.b[fy][fx] !== p) return {kills, eats: 0, moved: null};            // 撞到無敵帥，自己被殺
+    relocate(st, fx, fy, tx, ty);
+    if (st.over && st.over.winner === p.c) return {kills, eats, moved: [tx, ty]};
+    if (extra) kills += extra(st, p, tx, ty, kills);
+    return {kills, eats, moved: [tx, ty]};
+  }
+
+  // 極限威能下的「一般技能」目標（ln）
+  function limitTargets(st, x, y) {
+    const p = st.b[y][x], c = p.c, out = [];
+    const add = (tx, ty, extra) => { out.push({tx, ty, extra: extra || null}); };
+    switch (p.t) {
+      case 'G': for (const m of baseTargets(st, x, y)) add(m[0], m[1], null);
+        for (let yy = 0; yy < H; yy++) for (let xx = 0; xx < W; xx++) { const q = st.b[yy][xx]; if (q && q.c === c && q.t !== 'G') add(xx, yy, {swap: true}); }   // 附身
+        break;
+      case 'H': for (const [dx, dy] of HORSE) {
+        const lx = x + (Math.abs(dx) === 2 ? dx / 2 : 0), ly = y + (Math.abs(dy) === 2 ? dy / 2 : 0), tx = x + dx, ty = y + dy;
+        if (!inB(tx, ty)) continue; const leg = st.b[ly][lx], q = st.b[ty][tx];
+        if (leg && leg.c === c) continue; if (q && q.c === c && !q.shadow) continue;
+        add(tx, ty, leg ? {killAt: [lx, ly]} : null);
+      } break;
+      case 'E': for (const [dx, dy] of DIAG) {
+        const tx = x + 2 * dx, ty = y + 2 * dy, ex = x + dx, ey = y + dy;
+        if (!inB(tx, ty) || !ownSide(c, ty)) continue; const eye = st.b[ey][ex], q = st.b[ty][tx];
+        if (eye && eye.c === c) continue; if (q && q.c === c && !q.shadow) continue;
+        add(tx, ty, eye ? {killAt: [ex, ey], bullet: true} : null);
+      } break;
+      case 'A': for (const [dx, dy] of DIAG) {                       // A：斜走一格＋殺另外兩個角；B：斜線滑行（不能越子）
+        for (let i = 1; ; i++) {
+          const tx = x + dx * i, ty = y + dy * i; if (!inB(tx, ty)) break; const q = st.b[ty][tx];
+          if (q && q.c === c && !q.shadow) break;
+          if (i === 1) add(tx, ty, {killAt2: [[tx, y], [x, ty]]}); else add(tx, ty, null);
+          if (q) break;
+        }
+      } break;
+      case 'C': for (const m of baseTargets(st, x, y)) { const q = st.b[m[1]][m[0]]; add(m[0], m[1], q ? {blast: true} : null); } break;
+      default: for (const m of baseTargets(st, x, y)) add(m[0], m[1], null);
+    }
+    return out;
+  }
+
+  // 產生某顆棋在指定模式下的動作。mode: 'move'（一般技能）| 'ult'（大招）
+  function genActions(st, x, y, mode) {
+    const p = st.b[y][x]; if (!p) return [];
+    const c = p.c, lim = p.limit > 0, acts = [];
+    const act = (kind, tx, ty, run, o) => acts.push(Object.assign({kind, fx: x, fy: y, tx, ty, run}, o || {}));
+    if (mode === 'move') {
+      if (!lim) {
+        for (const [tx, ty] of baseTargets(st, x, y)) act('move', tx, ty, s => stepAction(s, x, y, tx, ty));
+      } else {
+        for (const m of limitTargets(st, x, y)) {
+          if (m.extra && m.extra.swap) { act('move', m.tx, m.ty, s => { const pp = s.b[y][x], q = s.b[m.ty][m.tx]; s.b[y][x] = q; s.b[m.ty][m.tx] = pp; pp.attached = true; return {kills: 0, eats: 0, moved: [m.tx, m.ty]}; }, {swap: true}); continue; }
+          act('move', m.tx, m.ty, s => stepAction(s, x, y, m.tx, m.ty, (s2, pp, tx, ty) => {
+            let k = 0; const e = m.extra; if (!e) return 0;
+            if (e.killAt) { const kk = killAt(s2, e.killAt[0], e.killAt[1], pp, {noGeneral: true}); k += kk;
+              if (kk && e.bullet) s2.delayed.push({kind: 'bullet', c: pp.c, due: s2.ply + 1, cells: DIAG.map(([dx, dy]) => [e.killAt[0] + dx, e.killAt[1] + dy]).filter(([a, b]) => inB(a, b))}); }
+            if (e.killAt2) for (const [kx, ky] of e.killAt2) k += killAt(s2, kx, ky, pp, {noGeneral: true});
+            if (e.blast) k += killArea(s2, tx, ty, pp);
+            return k;
+          }), {bonusType: true});
+        }
+      }
+      return acts;
+    }
+    // ---- 大招 ----
+    const dash = (dx, dy) => {                          // 直線衝撞：回傳 {tx,ty,hit}
+      let nx = x + dx, ny = y + dy, lx = x, ly = y, hit = null;
+      while (inB(nx, ny)) {
+        const q = st.b[ny][nx];
+        if (q) { if (q.c !== c) { hit = [nx, ny]; lx = nx; ly = ny; } break; }
+        lx = nx; ly = ny; nx += dx; ny += dy;
+      }
+      if (lx === x && ly === y) return null;
+      return {tx: lx, ty: ly, hit};
+    };
+    switch (p.t) {
+      case 'R': {
+        if (!lim) { for (const [dx, dy] of ORTH) { const d = dash(dx, dy); if (d) act('ult', d.tx, d.ty, s => { const r = stepAction(s, x, y, d.tx, d.ty); if (r.moved) stunArea(s, d.tx, d.ty, c); return r; }); } }
+        else for (const [dx, dy] of ORTH.concat(DIAG)) {          // 橫掃：最多殺 3 個，停下那格的敵人算「吃」
+          let nx = x + dx, ny = y + dy, lx = x, ly = y; const kl = [];
+          while (inB(nx, ny)) { const q = st.b[ny][nx]; if (q) { if (q.c === c || q.t === 'G') break; kl.push([nx, ny]); lx = nx; ly = ny; if (kl.length >= 3) break; } else { lx = nx; ly = ny; } nx += dx; ny += dy; }
+          if (lx === x && ly === y) continue;
+          act('ult', lx, ly, s => { const pp = s.b[y][x]; let k = 0, e = 0;
+            for (const [px, py] of kl) { if (px === lx && py === ly) continue; k += killAt(s, px, py, pp, {noGeneral: true}); }
+            if (s.b[ly][lx]) { e = killAt(s, lx, ly, pp, {eat: true}); k += e; }
+            if (s.b[y][x] === pp) relocate(s, x, y, lx, ly);
+            return {kills: k, eats: e, moved: [lx, ly]}; });
+        }
+        break; }
+      case 'H': {
+        for (const [dx, dy] of ORTH) { const d = dash(dx, dy); if (d) act('ult', d.tx, d.ty, s => stepAction(s, x, y, d.tx, d.ty), lim ? {follow: true} : {}); }
+        break; }
+      case 'E': {
+        if (!lim) act('ult', x, y, s => { stunArea(s, x, y, c); return {kills: 0, eats: 0, moved: null}; });
+        else act('ult', x, y, s => ({kills: killArea(s, x, y, s.b[y][x]), eats: 0, moved: null}), {free: true});
+        break; }
+      case 'A': {
+        for (const [dx, dy] of ORTH) { const tx = x + 2 * dx, ty = y + 2 * dy; if (!inB(tx, ty)) continue; const q = st.b[ty][tx]; if (q && q.c === c && !q.shadow) continue;
+          act('ult', tx, ty, s => stepAction(s, x, y, tx, ty, lim ? ((s2, pp, ax, ay) => { let k = 0; for (const [ddx, ddy] of DIAG) k += killAt(s2, ax + ddx, ay + ddy, pp, {noGeneral: true}); return k; }) : null), {bonusType: lim}); }
+        break; }
+      case 'G': {
+        if (!lim) act('ult', x, y, () => ({kills: 0, eats: 0, moved: null}), {free: true, squad: true});          // 號令
+        else act('ult', x, y, s => { s.b[y][x].limit += 1; return {kills: 0, eats: 0, moved: null}; }, {free: true, extend: true});   // 持續 +1
+        break; }
+      case 'C': {
+        if (!lim) {                                       // 轟擊：上下左右各一發，下一手落下
+          const cells = ORTH.map(([dx, dy]) => [x + dx, y + dy]).filter(([a, b]) => inB(a, b));
+          if (cells.length) act('ult', x, y, s => { s.delayed.push({kind: 'shell', c, due: s.ply + 1, cells: cells.map(q => q.slice())}); return {kills: 0, eats: 0, moved: null}; }, {shell: true});
+        } else {                                          // 轟擊加爆破：同行同列任一敵人（不需炮架）
+          for (let yy = 0; yy < H; yy++) for (let xx = 0; xx < W; xx++) { const q = st.b[yy][xx]; if (!q || q.c === c || q.t === 'G' || (xx !== x && yy !== y)) continue;
+            act('ult', xx, yy, s => { const pp = s.b[y][x]; let k = killAt(s, xx, yy, pp, {noGeneral: true}); k += killArea(s, xx, yy, pp); return {kills: k, eats: 0, moved: null}; }, {snipe: true}); }
+        }
+        break; }
+      case 'S': {
+        if (!lim) break;                                  // 兵的大招＝被動重生，沒有主動大招
+        if (deadSoldiers(st, c) <= 0) break;
+        for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { if (!dx && !dy) continue; const tx = x + dx, ty = y + dy; if (!inB(tx, ty) || st.b[ty][tx]) continue;
+          if (inPalace(opp(c), tx, ty)) continue;
+          act('ult', tx, ty, s => { const i = s.caps[c].findIndex(q => q.t === 'S' && !q.summoned); if (i >= 0) s.caps[c].splice(i, 1);
+            s.b[ty][tx] = mkP('S', c, {summoned: true, shadow: true}); return {kills: 0, eats: 0, moved: null}; }, {free: true, summon: true}); }
+        break; }
+    }
+    return acts;
+  }
+  function deadSoldiers(st, c) { return st.caps[c].filter(q => q.t === 'S' && !q.summoned).length; }
+
+  // ---------- 延遲效果：炮彈 / 象的子彈 / 兵重生 ----------
+  function nearestEmpty(st, sx, sy) {
+    for (let r = 1; r < 10; r++) { let best = null, bd = 1e9;
+      for (let y = sy - r; y <= sy + r; y++) for (let x = sx - r; x <= sx + r; x++) { if (!inB(x, y) || st.b[y][x] || Math.max(Math.abs(x - sx), Math.abs(y - sy)) !== r) continue; const d = (x - sx) ** 2 + (y - sy) ** 2; if (d < bd) { bd = d; best = [x, y]; } }
+      if (best) return best; }
+    return null;
+  }
+  function runDelayed(game) {
+    const st = game.st, due = st.delayed.filter(d => d.due <= st.ply); if (!due.length) return;
+    st.delayed = st.delayed.filter(d => d.due > st.ply);
+    const msg = t => { (game.msgs = game.msgs || []).push(t); };
+    for (const d of due) {
+      if (d.kind === 'shell' || d.kind === 'bullet') {
+        let k = 0; const by = {c: d.c, id: -1, talent: 0};
+        for (const [x, y] of d.cells) k += killAt(st, x, y, by, {noGeneral: true});
+        msg(`${d.kind === 'shell' ? '砲彈落下' : '子彈分裂'}，殺掉 ${k} 子`); if (k) game.killedThisTurn = true;
+      } else if (d.kind === 'respawn') {
+        const s = mkP('S', d.c, {sx: d.sx, sy: d.sy}); const q = st.b[d.sy][d.sx];
+        if (!q) { st.b[d.sy][d.sx] = s; msg(`${d.c === 'r' ? '紅' : '黑'}兵在 (${d.sx},${d.sy}) 重生`); }
+        else if (q.c !== d.c && (killAt(st, d.sx, d.sy, s, {eat: true}), !st.b[d.sy][d.sx])) { st.b[d.sy][d.sx] = s; game.killedThisTurn = true; msg(`${d.c === 'r' ? '紅' : '黑'}兵在 (${d.sx},${d.sy}) 重生並吃掉 ${sym(q)}`); }
+        else { const e = nearestEmpty(st, d.sx, d.sy); if (e) { st.b[e[1]][e[0]] = s; msg(`${d.c === 'r' ? '紅' : '黑'}兵在 (${e[0]},${e[1]}) 重生`); } }
+      }
+    }
+  }
+
+  // ---------- 回合流程 ----------
+  function newGame() { const st = newState(); return {st, sess: null, killedThisTurn: false, history: [], msgs: []}; }
+  const bonusOf = p => p.t === 'S' ? 2 : (p.t === 'H' || p.t === 'E' || p.t === 'A' || p.t === 'R') ? 1 : 0;
+  const baseSteps = p => (p.limit > 0 && p.t === 'S') ? 2 : 1;
+  function safeAfter(st, act, mover) {
+    const s2 = clone(st); act.run(s2);
+    return (s2.over && s2.over.winner === mover) || !inCheck(s2, mover);
+  }
+  function canSelect(game, x, y) {
+    const p = at(game.st, x, y), s = game.sess; if (!p || p.c !== game.st.turn) return false;
+    if (!s) return true;
+    if (s.squad) return s.squad.ids.includes(p.id) && !s.squad.moved.includes(p.id);
+    return s.pos[0] === x && s.pos[1] === y;
+  }
+  function squadIds(st, x, y, c) { const ids = []; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const q = at(st, x + dx, y + dy); if (q && q.c === c && q.stun === 0) ids.push(q.id); } return ids; }
+  function squadOk(st, a, p) {                          // 號令：被將軍時也能用，但必須有人能化解
+    if (!inCheck(st, p.c)) return true;
+    const g2 = {st: clone(st), sess: {squad: {ids: squadIds(st, a.fx, a.fy, p.c), moved: []}, steps: 0, pos: [a.fx, a.fy]}, killedThisTurn: false};
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const q = g2.st.b[y][x]; if (q && q.c === p.c && legalActions(g2, x, y, 'move').length) return true; }
+    return false;
+  }
+  // 合法動作：mode 'move' | 'ult'
+  function legalActions(game, x, y, mode) {
+    const st = game.st, p = at(st, x, y); if (!p || st.over || p.c !== st.turn || p.stun > 0) return [];
+    const sess = game.sess;
+    if (sess) {
+      if (sess.squad) { if (mode !== 'move' || !canSelect(game, x, y)) return []; }
+      else {
+        if (sess.pos[0] !== x || sess.pos[1] !== y) return [];
+        if (mode === 'move' && sess.steps <= 0) return [];
+        if (mode === 'ult' && !sess.chain && p.talent < ULT_COST) return [];
+      }
+    } else if (mode === 'ult' && p.talent < ULT_COST) return [];
+    let acts = genActions(st, x, y, mode);
+    return acts.filter(a => a.squad ? squadOk(st, a, p) : safeAfter(st, a, p.c));
+  }
+  function hasAnyLegal(game, c) {
+    const st = game.st; const save = st.turn; st.turn = c; let ok = false;
+    const sess = game.sess; game.sess = null;
+    outer: for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const p = st.b[y][x]; if (!p || p.c !== c || p.stun > 0) continue;
+      if (legalActions(game, x, y, 'move').length || (p.talent >= ULT_COST && legalActions(game, x, y, 'ult').length)) { ok = true; break outer; } }
+    st.turn = save; game.sess = sess; return ok;
+  }
+  function activateLimit(game, x, y) {
+    const st = game.st, p = at(st, x, y);
+    if (!p || st.over || game.sess || p.c !== st.turn || p.stun > 0 || p.limit > 0 || p.talent < limitCost(p)) return false;
+    p.talent -= limitCost(p); p.limit = limitTurns(p); return true;
+  }
+  function posKey(game) {
+    const st = game.st; let s = st.turn + st.delayed.length;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const p = st.b[y][x]; s += p ? p.c + p.t + p.limit + p.stun + '|' : '.'; }
+    return s;
+  }
+  function endTurn(game) {
+    const st = game.st, mover = st.turn; game.msgs = game.msgs || [];
+    runDelayed(game);
+    const home = [];
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const p = st.b[y][x]; if (p && p.c === mover) {
+      if (p.stun > 0) p.stun--; if (p.shield > 0) p.shield--;
+      if (p.limit > 0) { p.limit--; if (p.limit === 0 && p.t === 'G' && p.attached) home.push([p, x, y]); } } }
+    for (const [p, x, y] of home) {                       // 帥附身結束：回宮殿中心，下一步無敵
+      p.attached = false; const cx = 4, cy = mover === 'r' ? 8 : 1, q = st.b[cy][cx];
+      if (!q) { relocate(st, x, y, cx, cy); } else if (q.c === mover && q !== p) { st.b[y][x] = q; st.b[cy][cx] = p; }
+      p.shield = 1; game.msgs.push(`${mover === 'r' ? '紅帥' : '黑將'}回到宮殿，下一步無敵`);
+    }
+    game.nocapNow = game.killedThisTurn ? 0 : (st.nocap + 1); st.nocap = game.nocapNow;
+    game.killedThisTurn = false; game.sess = null; st.turn = opp(mover); st.ply++;
+    if (st.over || game.sim) return;                      // 搜尋模擬：不記重複局面、不判將死（由搜尋自己判）
+    const k = posKey(game); st.seen[k] = (st.seen[k] || 0) + 1;
+    if (st.seen[k] >= 3) { st.over = {winner: null, msg: '三次重複局面，和局'}; return; }
+    if (st.nocap >= NOCAP_LIMIT) { st.over = {winner: null, msg: `連續 ${NOCAP_LIMIT / 2} 回合沒有吃子，和局`}; return; }
+    if (!hasAnyLegal(game, st.turn)) {
+      const chk = inCheck(st, st.turn);
+      st.over = {winner: mover, msg: chk ? `${st.turn === 'r' ? '紅' : '黑'}方被將死` : `${st.turn === 'r' ? '紅' : '黑'}方無子可動（困斃）`};
+    }
+  }
+  // 執行動作；回傳 {res, ended}
+  function perform(game, act) {
+    const st = game.st, p = st.b[act.fy][act.fx], mover = p.c;
+    if (act.kind === 'ult') p.talent -= ULT_COST;
+    const had = {limit: p.limit > 0};
+    const res = act.run(st);
+    if (game.sim) game.illegal = !(st.over && st.over.winner === mover) && inCheck(st, mover);
+    if (res.kills > 0) game.killedThisTurn = true;
+    const pos = res.moved || [act.fx, act.fy];
+    let sess = game.sess || {steps: baseSteps(p), chain: false, pos, bonusUsed: false};
+    sess.pos = pos;
+    if (act.squad) {
+      const ids = squadIds(st, act.fx, act.fy, mover);
+      sess.squad = {ids, moved: []}; sess.steps = 0;
+    } else if (sess.squad) {
+      sess.squad.moved.push(p.id);
+    } else {
+      if (!act.free) sess.steps -= 1;
+      if (act.follow) sess.steps = 1;
+      const b = bonusOf(p);
+      if (res.eats > 0 && had.limit && b && (act.kind === 'move' || act.bonusType)) {
+        if (p.t === 'A' || p.t === 'R') { if (!sess.bonusUsed) { sess.steps += b; sess.bonusUsed = true; } } else sess.steps += b;
+      }
+    }
+    game.sess = sess;
+    let ended = false;
+    if (st.over) { endTurn(game); return {res, ended: true}; }
+    if (sess.squad) {
+      let any = false;
+      for (const id of sess.squad.ids) { if (sess.squad.moved.includes(id)) continue;
+        for (let y = 0; y < H && !any; y++) for (let x = 0; x < W && !any; x++) { const q = st.b[y][x]; if (q && q.id === id && legalActions(game, x, y, 'move').length) any = true; } }
+      if (!any) { endTurn(game); ended = true; }
+      return {res, ended};
+    }
+    const np = at(st, pos[0], pos[1]);
+    if (!np) { endTurn(game); return {res, ended: true}; }
+    const moreMove = sess.steps > 0 && legalActions(game, pos[0], pos[1], 'move').length > 0;
+    if (!moreMove) { endTurn(game); ended = true; }
+    return {res, ended};
+  }
+  const actKey = a => a.kind + ':' + a.fx + ',' + a.fy + '>' + a.tx + ',' + a.ty + (a.swap ? 's' : '') + (a.squad ? 'q' : '') + (a.shell ? 'h' : '') + (a.snipe ? 'n' : '') + (a.extend ? 'x' : '') + (a.summon ? 'm' : '');
+  function syncPid(st) { for (const row of st.b) for (const p of row) if (p && p.id >= PID) PID = p.id + 1; }
+  function describe(act, p) { return `${sym(p)} (${act.fx},${act.fy})→(${act.tx},${act.ty})`; }
+
+  const api = {newGame, legalActions, hasAnyLegal, activateLimit, endTurn, perform, describe, posKey, canSelect, actKey, syncPid, safeAfter, limitCost, limitTurns, W, H, ULT_COST, LIMIT_COST, LIMIT_TURNS, STUN_TURNS, NOCAP_LIMIT, NAME, TNAME, sym, opp, inB, mkP, newState, clone, at, findG, inPalace, ownSide, crossed, fwd, baseTargets, limitTargets, threatens, facing, inCheck, genActions, killAt, stunArea, killArea, relocate, stepAction, deadSoldiers, ORTH, DIAG};
+  if (typeof module !== 'undefined') module.exports = api; else root.XQ = api;
+})(this);
+
+</script>
+<script type="text/plain" id="aiSrc">
+// 大盤大招版象棋：電腦對手（迭代加深 + alpha-beta + 靜態搜尋），可在 Node 與 Web Worker 使用
+(function (root) {
+  const X = (typeof module !== 'undefined' && typeof require === 'function') ? require('./engine.js') : root.XQ;
+  const VAL = {G: 0, R: 9, C: 4.6, H: 4.2, E: 2.0, A: 2.0, S: 1.0};
+  const MATE = 100000, INF = 1e9;
+  const LEVELS = {1: {depth: 1, ms: 60, rnd: 0.35}, 2: {depth: 2, ms: 500, rnd: 0.05}, 3: {depth: 4, ms: 2000, rnd: 0}, 4: {depth: 12, ms: 7000, rnd: 0}};
+  let nodes = 0, deadline = 0;
+  const ABORT = {abort: true};
+
+  function cloneGame(g) {
+    const s = g.sess;
+    return {st: X.clone(g.st), sess: s ? {steps: s.steps, chain: s.chain, pos: s.pos.slice(), bonusUsed: s.bonusUsed, squad: s.squad ? {ids: s.squad.ids.slice(), moved: s.squad.moved.slice()} : undefined} : null,
+      killedThisTurn: !!g.killedThisTurn, sim: true, msgs: []};
+  }
+  // 局面評價（紅方觀點）
+  function evalRed(st) {
+    let sc = 0;
+    for (let y = 0; y < X.H; y++) for (let x = 0; x < X.W; x++) {
+      const p = st.b[y][x]; if (!p) continue; let v = VAL[p.t];
+      if (p.t === 'S') {
+        const adv = p.c === 'r' ? 9 - y : y;
+        if (X.crossed(p.c, y)) v += 0.9 + 0.1 * (adv - 5); else v += 0.04 * adv;
+        if (p.summoned) v *= 0.85;
+      } else if (p.t !== 'G') v += 0.04 * (4 - Math.abs(x - 4));
+      if (p.t === 'R' || p.t === 'C' || p.t === 'H') { const adv = p.c === 'r' ? 9 - y : y; v += 0.02 * adv; }
+      v += p.talent * 0.85;
+      if (p.limit > 0) v += 1.0 * p.limit;
+      if (p.stun > 0) v -= 1.4;
+      sc += p.c === 'r' ? v : -v;
+    }
+    for (const d of st.delayed) {
+      const sg = d.c === 'r' ? 1 : -1;
+      if (d.kind === 'respawn') sc += sg * 0.8;
+      else if (d.cells) for (const [x, y] of d.cells) { const q = st.b[y][x]; if (q && q.c !== d.c) sc += sg * (VAL[q.t] || 0) * 0.7; }
+    }
+    return sc;
+  }
+  const evalPOV = st => (st.turn === 'r' ? 1 : -1) * evalRed(st) - (X.inCheck(st, st.turn) ? 0.6 : 0);
+
+  function genAll(g) {
+    const st = g.st, c = st.turn, sess = g.sess, out = [];
+    const push = (a, ord) => out.push({a, ord: ord + (sess ? 0 : Math.random() * 0.02)});
+    const scoreAct = (a, p) => { const q = X.inB(a.tx, a.ty) ? st.b[a.ty][a.tx] : null; let o = 0;
+      if (q && q.c !== c) o += 10 * VAL[q.t] + 20 - VAL[p.t]; else if (q) o -= 3;
+      if (a.kind === 'ult') o += 1.5; if (a.shell) o += 1; if (a.squad) o += 0.5; return o; };
+    for (let y = 0; y < X.H; y++) for (let x = 0; x < X.W; x++) {
+      const p = st.b[y][x]; if (!p || p.c !== c || p.stun > 0) continue;
+      let moves = true, ults = p.talent >= X.ULT_COST;
+      if (sess) {
+        if (sess.squad) { if (!X.canSelect(g, x, y)) continue; ults = false; }
+        else { if (sess.pos[0] !== x || sess.pos[1] !== y) continue; moves = sess.steps > 0; }
+      }
+      if (moves) for (const a of X.genActions(st, x, y, 'move')) push(a, scoreAct(a, p));
+      if (ults) for (const a of X.genActions(st, x, y, 'ult')) push(a, scoreAct(a, p));
+      if (!sess && p.limit === 0 && p.talent >= X.limitCost(p)) push({kind: 'limit', fx: x, fy: y, tx: x, ty: y}, 0.3);
+    }
+    if (sess && !(sess.squad && X.inCheck(st, c))) push({kind: 'end', fx: -1, fy: -1, tx: -1, ty: -1}, -5);
+    out.sort((u, v) => v.ord - u.ord);
+    return out;
+  }
+  // 套用動作；不合法回傳 null
+  function applyAct(g, a) {
+    const ch = cloneGame(g), mover = g.st.turn;
+    if (a.kind === 'limit') { if (!X.activateLimit(ch, a.fx, a.fy)) return null; return ch; }
+    if (a.kind === 'end') { X.endTurn(ch); return ch; }
+    ch.illegal = false; X.perform(ch, a);
+    return ch.illegal ? null : ch;
+  }
+  const lossFor = (st, ply) => st.over.winner === null ? 0 : (st.over.winner === st.turn ? MATE - ply : -MATE + ply);
+  function tick() { if ((++nodes & 127) === 0 && Date.now() > deadline) throw ABORT; }
+
+  function qsearch(g, alpha, beta, qd, ply) {
+    tick(); const st = g.st;
+    if (st.over) return lossFor(st, ply);
+    let stand = evalPOV(st);
+    if (g.sess || qd <= 0) return stand;
+    if (stand >= beta) return stand; if (stand > alpha) alpha = stand;
+    const c = st.turn;
+    for (const it of genAll(g)) {
+      const a = it.a; if (a.kind === 'limit' || a.kind === 'end') continue;
+      const q = X.inB(a.tx, a.ty) ? st.b[a.ty][a.tx] : null; if (!(q && q.c !== c) || a.kind === 'ult' && a.shell) continue;
+      const ch = applyAct(g, a); if (!ch) continue;
+      const sc = ch.st.turn === c ? evalPOV(ch.st) : -qsearch(ch, -beta, -alpha, qd - 1, ply + 1);
+      if (sc >= beta) return sc; if (sc > alpha) alpha = sc;
+    }
+    return alpha;
+  }
+  function search(g, depth, alpha, beta, ply) {
+    tick(); const st = g.st;
+    if (st.over) return lossFor(st, ply);
+    if (depth <= 0 && !g.sess) return qsearch(g, alpha, beta, 2, ply);
+    let best = -INF, any = false; const c = st.turn;
+    for (const it of genAll(g)) {
+      const ch = applyAct(g, it.a); if (!ch) continue; any = true;
+      const sc = ch.st.turn === c ? search(ch, depth, alpha, beta, ply + 1) : -search(ch, depth - 1, -beta, -alpha, ply + 1);
+      if (sc > best) best = sc; if (sc > alpha) alpha = sc; if (alpha >= beta) break;
+    }
+    if (!any) { return -MATE + ply; }                                       // 無合法動作＝被將死／困斃
+    return best;
+  }
+  // 根節點：回傳 {a, score, depth}
+  function choose(game, level, opt) {
+    const L = Object.assign({}, LEVELS[level] || LEVELS[3], opt || {});
+    X.syncPid(game.st);
+    const root = genAll(game); const cand = [];
+    for (const it of root) { const ch = applyAct(game, it.a); if (ch) cand.push({a: it.a, ch, sc: it.ord - 1000}); }
+    if (!cand.length) return null;
+    if (cand.length === 1) return {a: cand[0].a, score: 0, depth: 0, n: 1};
+    nodes = 0; deadline = Date.now() + L.ms;
+    let bestList = cand.slice(), done = 0; const c = game.st.turn;
+    for (let d = 1; d <= L.depth; d++) {
+      let alpha = -INF; const scored = [];
+      try {
+        for (const cd of bestList) {
+          const sc = cd.ch.st.turn === c ? search(cd.ch, d - 1, alpha, INF, 1) : -search(cd.ch, d - 1, -INF, -alpha, 1);
+          scored.push({a: cd.a, ch: cd.ch, sc}); if (sc > alpha) alpha = sc;
+        }
+        scored.sort((u, v) => v.sc - u.sc); bestList = scored; done = d;
+        if (scored[0].sc > MATE - 50) break;                             // 已找到必勝
+      } catch (e) { if (e !== ABORT) throw e; break; }
+    }
+    let pick = bestList[0];
+    if (L.rnd > 0 && Math.random() < L.rnd) pick = bestList[Math.floor(Math.random() * bestList.length)];
+    return {a: pick.a, score: pick.sc, depth: done, n: nodes};
+  }
+  const api = {choose, LEVELS, evalRed, cloneGame, genAll, applyAct, search, qsearch, setDeadline: ms => { deadline = Date.now() + ms; }};
+  if (typeof module !== 'undefined') module.exports = api; else root.XAI = api;
+})(typeof self !== 'undefined' ? self : this);
 
 </script>
 <script>
@@ -493,7 +1150,7 @@ const SKILL = {
   C: {n: '一般：直線走，隔一子才能吃。', u: '轟擊：向上下左右各發一發砲彈，下一手落在距離一格的四個十字格，殺掉敵人（不含帥將）。', ln: '跳吃後，殺掉落點周圍九宮格的敵人（單純走一步不爆）。', lu: '轟擊加爆破：不用炮架，殺掉同行同列任一敵人，目標周圍九宮格也殺掉（不含帥將）。'},
   S: {n: '一般：向前一步，過河後可左右。被擊殺後，雙方各走一手後自動在原位重生（不耗點）。', u: '（被動）自動重生，沒有主動大招。', ln: '每回合 2 步，吃到敵人再 +2 步（可疊加）。', lu: '召回已陣亡的兵為「暗影」：放在周圍 5×5 空格（不可在敵方宮殿），不耗步數，不會自然消失，被敵人吃掉不給對方點數；己方棋子吃掉自己的暗影，暗影變成 1 點，加上它吃敵人累積的點數，全給那顆棋。（極限威能只要 2 點）'}
 };
-function newGame() { game = X.newGame(); sel = null; mode = 'move'; acts = []; lastMove = null; $('log').innerHTML = ''; $('ov').classList.remove('show'); addLog('— 新遊戲，紅方先行 —'); render(); }
+function newGame() { game = X.newGame(); sel = null; mode = 'move'; acts = []; lastMove = null; $('log').innerHTML = ''; $('ov').classList.remove('show'); addLog('— 新遊戲，紅方先行 —' + (aiColor() ? `（電腦執${COLN[aiColor()]}，${$('selLv').selectedOptions[0].textContent}）` : '')); render(); aiToken++; thinking = false; setTimeout(maybeAI, 300); }
 function addLog(t) { const d = document.createElement('div'); d.textContent = t; $('log').appendChild(d); $('log').scrollTop = 1e9; }
 function toast(t) { const e = $('toast'); e.textContent = t; e.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('show'), 1600); }
 
@@ -546,14 +1203,15 @@ function render() {
   $('stR').innerHTML = `紅方天賦點<b>${tr}</b>`; $('stB').innerHTML = `黑方天賦點<b>${tb}</b>`;
   $('stR').classList.toggle('cur', st.turn === 'r' && !st.over); $('stB').classList.toggle('cur', st.turn === 'b' && !st.over);
   const chk = !st.over && X.inCheck(st, st.turn);
-  const bn = $('banner'); bn.className = st.turn; bn.innerHTML = st.over ? '對局結束' : `▶ 輪到 ${COLN[st.turn]}方${game.sess ? '（連續行動中）' : ''}${chk ? '<span class="chk">將軍！</span>' : ''}`;
+  const bn = $('banner'); bn.className = st.turn; bn.innerHTML = st.over ? '對局結束' : `▶ 輪到 ${COLN[st.turn]}方${game.sess ? '（連續行動中）' : ''}${chk ? '<span class="chk">將軍！</span>' : ''}${thinking ? '<span class="think">電腦思考中…</span>' : ''}`;
   const p = sel ? st.b[sel[1]][sel[0]] : null;
-  const canAct = !st.over;
+  const canAct = !st.over && !isAITurn();
   $('btnUlt').disabled = !(canAct && p && p.c === st.turn && p.stun === 0 && X.legalActions(game, sel[0], sel[1], 'ult').length > 0);
   $('btnUlt').classList.toggle('on', mode === 'ult');
   $('btnLim').disabled = !(canAct && p && !game.sess && p.c === st.turn && p.stun === 0 && p.limit === 0 && p.talent >= X.limitCost(p));
   $('btnLim').textContent = `極限威能（${p ? X.limitCost(p) : 3}點）`;
   $('btnEnd').disabled = !(canAct && game.sess && !(game.sess.squad && chk)); $('btnCan').disabled = !(canAct && sel && !game.sess);
+  if (isAITurn() && !thinking) setTimeout(maybeAI, 350);
   info(p);
   for (const c of ['r', 'b']) { const row = $(c === 'r' ? 'capR' : 'capB'); row.innerHTML = `<b style="color:var(--mut)">${COLN[c]}方損失：</b>` + st.caps[c].map(q => `<span class="chip ${c}">${X.NAME[q.t][c === 'r' ? 0 : 1]}${q.summoned ? '*' : ''}</span>`).join(''); }
   if (st.over) { $('ovT').textContent = st.over.winner ? `${COLN[st.over.winner]}方獲勝！` : '和局'; $('ovM').textContent = st.over.msg; $('ov').classList.add('show'); }
@@ -565,6 +1223,40 @@ function info(p) {
   <span class="k">一般</span>　${lim ? k.ln : k.n}<br><span class="k">大招</span>（1點）${lim ? k.lu : k.u}${lim ? '' : `<br><span class="k">極限威能</span>（${X.limitCost(p)}點，持續自己 ${X.limitTurns(p)} 回合）：${k.ln}　大招改為：${k.lu}`}`;
 }
 
+// ---------- 電腦對手 ----------
+let aiToken = 0, thinking = false, worker = null;
+function aiColor() { const m = $('selMode').value; return m === 'red' ? 'b' : m === 'black' ? 'r' : null; }
+function isAITurn() { return !!aiColor() && game && !game.st.over && game.st.turn === aiColor(); }
+function getWorker() {
+  if (worker !== null) return worker || null;
+  try { const src = $('engSrc').textContent + '\n' + $('aiSrc').textContent + '\n' +
+    'onmessage = e => { const d = e.data; const g = {st: d.st, sess: d.sess, killedThisTurn: false, msgs: []}; let r = null; try { r = XAI.choose(g, d.level); } catch (err) { postMessage({token: d.token, err: String(err)}); return; }' +
+    ' postMessage({token: d.token, a: r && r.a ? {kind: r.a.kind, fx: r.a.fx, fy: r.a.fy, tx: r.a.tx, ty: r.a.ty, key: r.a.kind === \'limit\' || r.a.kind === \'end\' ? null : XQ.actKey(r.a)} : null, depth: r ? r.depth : 0}); };';
+    worker = new Worker(URL.createObjectURL(new Blob([src], {type: 'text/javascript'}))); worker.onmessage = e => onAIResult(e.data); worker.onerror = () => { worker = false; thinking = false; maybeAI(); };
+  } catch (e) { worker = false; }
+  return worker || null;
+}
+function maybeAI() {
+  if (!isAITurn() || thinking) return; thinking = true; const tk = ++aiToken; render();
+  const level = +$('selLv').value, w = getWorker();
+  if (w) { w.postMessage({token: tk, level, st: JSON.parse(JSON.stringify(game.st)), sess: game.sess ? JSON.parse(JSON.stringify(game.sess)) : null}); return; }
+  setTimeout(() => { if (tk !== aiToken) return; let r = null; try { r = XAI.choose(game, level, {ms: Math.min(XAI.LEVELS[level].ms, 1500)}); } catch (e) {} onAIResult({token: tk, a: r && r.a ? {kind: r.a.kind, fx: r.a.fx, fy: r.a.fy, tx: r.a.tx, ty: r.a.ty, key: (r.a.kind === 'limit' || r.a.kind === 'end') ? null : X.actKey(r.a)} : null}); }, 30);
+}
+function onAIResult(d) {
+  if (d.token !== aiToken) return; thinking = false;
+  if (!isAITurn()) { render(); return; }
+  const a = d.a; let ok = false;
+  if (a && a.kind === 'limit') { const p = game.st.b[a.fy][a.fx]; if (p && X.activateLimit(game, a.fx, a.fy)) { addLog(`🤖 ${COLN[p.c]}${X.sym(p)} (${a.fx},${a.fy}) 進入極限威能！`); ok = true; render(); } }
+  else if (a && a.kind === 'end') { if (game.sess) { X.endTurn(game); if (game.msgs && game.msgs.length) { game.msgs.forEach(m => addLog('　' + m)); game.msgs = []; } if (game.st.over) addLog('★ ' + game.st.over.msg); ok = true; sel = null; acts = []; render(); } }
+  else if (a) { const m = X.legalActions(game, a.fx, a.fy, a.kind === 'ult' ? 'ult' : 'move').find(q => X.actKey(q) === a.key); if (m) { ok = true; addLog('🤖 ' + '（電腦）'); const L = $('log'); L.removeChild(L.lastChild); doAct(m); const last = L.lastChild; if (last) last.textContent = '🤖 ' + last.textContent; } }
+  if (!ok) { // 保底：隨便走一個合法動作
+    outer: for (let y = 0; y < 10; y++) for (let x = 0; x < 9; x++) { const p = game.st.b[y][x]; if (p && p.c === game.st.turn) { const l = X.legalActions(game, x, y, 'move'); if (l.length) { doAct(l[0]); ok = true; break outer; } } }
+    if (!ok && game.sess) { X.endTurn(game); render(); }
+  }
+  setTimeout(maybeAI, 450);
+}
+$('selMode').onchange = () => { if (confirm('更改對戰模式會開新遊戲，確定嗎？')) newGame(); else $('selMode').value = $('selMode').dataset.v; $('selMode').dataset.v = $('selMode').value; };
+$('selLv').onchange = () => { toast('下一手起套用新的難度'); };
 // ---------- 互動 ----------
 function select(x, y) { sel = [x, y]; mode = 'move'; acts = X.legalActions(game, x, y, 'move'); }
 function snapshotEnemy(st, c) { const m = new Map(); for (let y = 0; y < 10; y++) for (let x = 0; x < 9; x++) { const p = st.b[y][x]; if (p && p.c !== c) m.set(p.id, [p, x, y]); } return m; }
@@ -588,7 +1280,7 @@ function doAct(a) {
   render();
 }
 function click(x, y) {
-  const st = game.st; if (st.over) return;
+  const st = game.st; if (st.over || isAITurn()) return;
   const a = acts.find(t => t.tx === x && t.ty === y); if (a && sel) { doAct(a); return; }
   const p = st.b[y][x];
   if (p && p.c === st.turn) {
@@ -607,6 +1299,6 @@ $('ovNew').onclick = newGame;
 $('btnCopy').onclick = async () => { const t = [...$('log').children].map(d => d.textContent).join('\n'); try { await navigator.clipboard.writeText(t); toast('已複製戰報'); } catch (e) { toast('複製失敗'); } };
 window.addEventListener('resize', () => { layout(); render(); });
 window.__game = () => game; window.__X = X;
-layout(); newGame();
+$('selMode').dataset.v = $('selMode').value; layout(); newGame();
 })();
 </script></body></html>
