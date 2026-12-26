@@ -62,6 +62,24 @@ button:disabled{opacity:.4;cursor:default}
 .box h2{margin:0 0 8px;font-size:28px}.box p{margin:6px 0 14px;color:#cdd3df}
 .toast{position:fixed;left:50%;top:14%;transform:translateX(-50%);background:#000c;color:#fff;padding:8px 16px;border-radius:999px;font-size:15px;z-index:40;opacity:0;transition:opacity .25s;pointer-events:none}
 .toast.show{opacity:1}
+.fx{position:absolute;pointer-events:none;z-index:9;transform:translate(-50%,-50%)}
+.fx.ring{border-radius:50%;border:4px solid var(--c,#fff);width:8px;height:8px;animation:fxring .7s ease-out forwards}
+@keyframes fxring{from{opacity:1}to{width:var(--s,90px);height:var(--s,90px);opacity:0;border-width:1px}}
+.fx.flash{background:radial-gradient(circle,var(--c) 0%,transparent 70%);animation:fxflash .7s ease-out forwards;border-radius:10px}
+@keyframes fxflash{0%{opacity:0;transform:translate(-50%,-50%) scale(.4)}25%{opacity:.95}100%{opacity:0;transform:translate(-50%,-50%) scale(1.15)}}
+.fx.sq{border:3px solid var(--c);background:color-mix(in srgb,var(--c) 22%,transparent);border-radius:10px;animation:fxsq .9s ease-out forwards}
+@keyframes fxsq{0%{opacity:0;transform:translate(-50%,-50%) scale(.6)}20%{opacity:1}100%{opacity:0;transform:translate(-50%,-50%) scale(1.08)}}
+.fx.par{width:9px;height:9px;border-radius:50%;background:var(--c);animation:fxpar .6s ease-out forwards}
+@keyframes fxpar{from{opacity:1;transform:translate(-50%,-50%)}to{opacity:0;transform:translate(calc(-50% + var(--dx)),calc(-50% + var(--dy))) scale(.3)}}
+.fx.txt{font-weight:900;font-size:20px;color:var(--c);text-shadow:0 0 6px #000,0 0 3px #000;animation:fxtxt 1.1s ease-out forwards;white-space:nowrap}
+@keyframes fxtxt{from{opacity:1;transform:translate(-50%,-50%)}to{opacity:0;transform:translate(-50%,-190%)}}
+.fx.line{height:6px;border-radius:3px;background:linear-gradient(90deg,transparent,var(--c));transform-origin:0 50%;animation:fxline .5s ease-out forwards}
+@keyframes fxline{from{opacity:1}to{opacity:0}}
+.fx.pillar{width:var(--w,40px);height:0;background:linear-gradient(to top,var(--c),transparent);animation:fxpil .8s ease-out forwards}
+@keyframes fxpil{0%{height:0;opacity:.9}40%{height:120px;opacity:.9}100%{height:150px;opacity:0}}
+@keyframes shake{0%,100%{transform:translate(0)}20%{transform:translate(-5px,3px)}40%{transform:translate(5px,-3px)}60%{transform:translate(-4px,-2px)}80%{transform:translate(3px,3px)}}
+.shake{animation:shake .35s}
+.pc{transition:left .22s,top .22s,transform .2s,opacity .25s,filter .25s}
 .opts{display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap}.opts select{flex:1;min-width:120px;background:#1b2233;color:#e8ecf5;border:1px solid var(--line);border-radius:8px;padding:7px 8px;font-size:14px}
 .think{color:#ffd54a;margin-left:10px}
 a.home{color:#fff;text-decoration:none;display:block;text-align:center}
@@ -77,6 +95,7 @@ a.home{color:#fff;text-decoration:none;display:block;text-align:center}
   <div style="display:flex;flex-direction:column;gap:12px;align-items:center">
     <div class="panel">
       <div class="opts"><select id="selMode"><option value="pvp">雙人同機</option><option value="red">我執紅・對電腦</option><option value="black">我執黑・對電腦</option></select>
+        <label style="display:flex;align-items:center;gap:4px;font-size:13px;color:var(--mut)"><input type="checkbox" id="fxOn" checked>特效</label>
         <select id="selLv"><option value="1">電腦：簡單</option><option value="2">電腦：普通</option><option value="3">電腦：困難</option><option value="4" selected>電腦：最難</option></select></div>
       <div class="stats">
         <div class="stat r" id="stR">紅方天賦點<b>0</b></div><div class="stat" id="stB">黑方天賦點<b>0</b></div>
@@ -347,16 +366,17 @@ a.home{color:#fff;text-decoration:none;display:block;text-align:center}
     const st = game.st, due = st.delayed.filter(d => d.due <= st.ply); if (!due.length) return;
     st.delayed = st.delayed.filter(d => d.due > st.ply);
     const msg = t => { (game.msgs = game.msgs || []).push(t); };
+    const fxp = o => { if (!game.sim) (game.fx = game.fx || []).push(o); };
     for (const d of due) {
       if (d.kind === 'shell' || d.kind === 'bullet') {
         let k = 0; const by = {c: d.c, id: -1, talent: 0};
         for (const [x, y] of d.cells) k += killAt(st, x, y, by, {noGeneral: true});
-        msg(`${d.kind === 'shell' ? '砲彈落下' : '子彈分裂'}，殺掉 ${k} 子`); if (k) game.killedThisTurn = true;
+        msg(`${d.kind === 'shell' ? '砲彈落下' : '子彈分裂'}，殺掉 ${k} 子`); fxp({t: d.kind, cells: d.cells.map(q => q.slice()), k}); if (k) game.killedThisTurn = true;
       } else if (d.kind === 'respawn') {
         const s = mkP('S', d.c, {sx: d.sx, sy: d.sy, talent: d.talent || 0}); const q = st.b[d.sy][d.sx];
-        if (!q) { st.b[d.sy][d.sx] = s; msg(`${d.c === 'r' ? '紅' : '黑'}兵在 (${d.sx},${d.sy}) 重生`); }
-        else if (q.c !== d.c && (killAt(st, d.sx, d.sy, s, {eat: true}), !st.b[d.sy][d.sx])) { st.b[d.sy][d.sx] = s; game.killedThisTurn = true; msg(`${d.c === 'r' ? '紅' : '黑'}兵在 (${d.sx},${d.sy}) 重生並吃掉 ${sym(q)}`); }
-        else { const e = nearestEmpty(st, d.sx, d.sy); if (e) { st.b[e[1]][e[0]] = s; msg(`${d.c === 'r' ? '紅' : '黑'}兵在 (${e[0]},${e[1]}) 重生`); } }
+        if (!q) { st.b[d.sy][d.sx] = s; fxp({t: 'respawn', x: d.sx, y: d.sy}); msg(`${d.c === 'r' ? '紅' : '黑'}兵在 (${d.sx},${d.sy}) 重生`); }
+        else if (q.c !== d.c && (killAt(st, d.sx, d.sy, s, {eat: true}), !st.b[d.sy][d.sx])) { st.b[d.sy][d.sx] = s; game.killedThisTurn = true; fxp({t: 'respawn', x: d.sx, y: d.sy, eat: true}); msg(`${d.c === 'r' ? '紅' : '黑'}兵在 (${d.sx},${d.sy}) 重生並吃掉 ${sym(q)}`); }
+        else { const e = nearestEmpty(st, d.sx, d.sy); if (e) { st.b[e[1]][e[0]] = s; fxp({t: 'respawn', x: e[0], y: e[1]}); msg(`${d.c === 'r' ? '紅' : '黑'}兵在 (${e[0]},${e[1]}) 重生`); } }
       }
     }
   }
@@ -424,7 +444,7 @@ a.home{color:#fff;text-decoration:none;display:block;text-align:center}
     for (const [p, x, y] of home) {                       // 帥附身結束：回宮殿中心，下一步無敵
       p.attached = false; const cx = 4, cy = mover === 'r' ? 8 : 1, q = st.b[cy][cx];
       if (!q) { relocate(st, x, y, cx, cy); } else if (q.c === mover && q !== p) { st.b[y][x] = q; st.b[cy][cx] = p; }
-      p.shield = 1; game.msgs.push(`${mover === 'r' ? '紅帥' : '黑將'}回到宮殿，下一步無敵`);
+      p.shield = 1; if (!game.sim) (game.fx = game.fx || []).push({t: 'shield', x: p.c === mover ? (st.b[cy][cx] === p ? cx : x) : x, y: st.b[cy][cx] === p ? cy : y}); game.msgs.push(`${mover === 'r' ? '紅帥' : '黑將'}回到宮殿，下一步無敵`);
     }
     game.nocapNow = game.killedThisTurn ? 0 : (st.nocap + 1); st.nocap = game.nocapNow;
     game.killedThisTurn = false; game.sess = null; st.turn = opp(mover); st.ply++;
@@ -866,16 +886,17 @@ a.home{color:#fff;text-decoration:none;display:block;text-align:center}
     const st = game.st, due = st.delayed.filter(d => d.due <= st.ply); if (!due.length) return;
     st.delayed = st.delayed.filter(d => d.due > st.ply);
     const msg = t => { (game.msgs = game.msgs || []).push(t); };
+    const fxp = o => { if (!game.sim) (game.fx = game.fx || []).push(o); };
     for (const d of due) {
       if (d.kind === 'shell' || d.kind === 'bullet') {
         let k = 0; const by = {c: d.c, id: -1, talent: 0};
         for (const [x, y] of d.cells) k += killAt(st, x, y, by, {noGeneral: true});
-        msg(`${d.kind === 'shell' ? '砲彈落下' : '子彈分裂'}，殺掉 ${k} 子`); if (k) game.killedThisTurn = true;
+        msg(`${d.kind === 'shell' ? '砲彈落下' : '子彈分裂'}，殺掉 ${k} 子`); fxp({t: d.kind, cells: d.cells.map(q => q.slice()), k}); if (k) game.killedThisTurn = true;
       } else if (d.kind === 'respawn') {
         const s = mkP('S', d.c, {sx: d.sx, sy: d.sy, talent: d.talent || 0}); const q = st.b[d.sy][d.sx];
-        if (!q) { st.b[d.sy][d.sx] = s; msg(`${d.c === 'r' ? '紅' : '黑'}兵在 (${d.sx},${d.sy}) 重生`); }
-        else if (q.c !== d.c && (killAt(st, d.sx, d.sy, s, {eat: true}), !st.b[d.sy][d.sx])) { st.b[d.sy][d.sx] = s; game.killedThisTurn = true; msg(`${d.c === 'r' ? '紅' : '黑'}兵在 (${d.sx},${d.sy}) 重生並吃掉 ${sym(q)}`); }
-        else { const e = nearestEmpty(st, d.sx, d.sy); if (e) { st.b[e[1]][e[0]] = s; msg(`${d.c === 'r' ? '紅' : '黑'}兵在 (${e[0]},${e[1]}) 重生`); } }
+        if (!q) { st.b[d.sy][d.sx] = s; fxp({t: 'respawn', x: d.sx, y: d.sy}); msg(`${d.c === 'r' ? '紅' : '黑'}兵在 (${d.sx},${d.sy}) 重生`); }
+        else if (q.c !== d.c && (killAt(st, d.sx, d.sy, s, {eat: true}), !st.b[d.sy][d.sx])) { st.b[d.sy][d.sx] = s; game.killedThisTurn = true; fxp({t: 'respawn', x: d.sx, y: d.sy, eat: true}); msg(`${d.c === 'r' ? '紅' : '黑'}兵在 (${d.sx},${d.sy}) 重生並吃掉 ${sym(q)}`); }
+        else { const e = nearestEmpty(st, d.sx, d.sy); if (e) { st.b[e[1]][e[0]] = s; fxp({t: 'respawn', x: e[0], y: e[1]}); msg(`${d.c === 'r' ? '紅' : '黑'}兵在 (${e[0]},${e[1]}) 重生`); } }
       }
     }
   }
@@ -943,7 +964,7 @@ a.home{color:#fff;text-decoration:none;display:block;text-align:center}
     for (const [p, x, y] of home) {                       // 帥附身結束：回宮殿中心，下一步無敵
       p.attached = false; const cx = 4, cy = mover === 'r' ? 8 : 1, q = st.b[cy][cx];
       if (!q) { relocate(st, x, y, cx, cy); } else if (q.c === mover && q !== p) { st.b[y][x] = q; st.b[cy][cx] = p; }
-      p.shield = 1; game.msgs.push(`${mover === 'r' ? '紅帥' : '黑將'}回到宮殿，下一步無敵`);
+      p.shield = 1; if (!game.sim) (game.fx = game.fx || []).push({t: 'shield', x: p.c === mover ? (st.b[cy][cx] === p ? cx : x) : x, y: st.b[cy][cx] === p ? cy : y}); game.msgs.push(`${mover === 'r' ? '紅帥' : '黑將'}回到宮殿，下一步無敵`);
     }
     game.nocapNow = game.killedThisTurn ? 0 : (st.nocap + 1); st.nocap = game.nocapNow;
     game.killedThisTurn = false; game.sess = null; st.turn = opp(mover); st.ply++;
@@ -1211,6 +1232,7 @@ function render() {
   $('btnLim').disabled = !(canAct && p && !game.sess && p.c === st.turn && p.stun === 0 && p.limit === 0 && p.talent >= X.limitCost(p));
   $('btnLim').textContent = `極限威能（${p ? X.limitCost(p) : 3}點）`;
   $('btnEnd').disabled = !(canAct && game.sess && !(game.sess.squad && chk)); $('btnCan').disabled = !(canAct && sel && !game.sess);
+  playEngineFx();
   if (isAITurn() && !thinking) setTimeout(maybeAI, 350);
   info(p);
   for (const c of ['r', 'b']) { const row = $(c === 'r' ? 'capR' : 'capB'); row.innerHTML = `<b style="color:var(--mut)">${COLN[c]}方損失：</b>` + st.caps[c].map(q => `<span class="chip ${c}">${X.NAME[q.t][c === 'r' ? 0 : 1]}${q.summoned ? '*' : ''}</span>`).join(''); }
@@ -1223,6 +1245,47 @@ function info(p) {
   <span class="k">一般</span>　${lim ? k.ln : k.n}<br><span class="k">大招</span>（1點）${lim ? k.lu : k.u}${lim ? '' : `<br><span class="k">極限威能</span>（${X.limitCost(p)}點，持續自己 ${X.limitTurns(p)} 回合）：${k.ln}　大招改為：${k.lu}`}`;
 }
 
+// ---------- 特效 ----------
+let FXON = true; try { FXON = localStorage.getItem('dabanFx') !== '0'; } catch (e) {} $('fxOn').checked = FXON;
+$('fxOn').onchange = () => { FXON = $('fxOn').checked; try { localStorage.setItem('dabanFx', FXON ? '1' : '0'); } catch (e) {} };
+const CX = x => PAD + x * U, CY = y => PAD + y * U;
+function fxEl(cls, x, y, css, ttl) { const e = document.createElement('div'); e.className = 'fx ' + cls; Object.assign(e.style, {left: CX(x) + 'px', top: CY(y) + 'px'}, css || {}); $('board').appendChild(e); setTimeout(() => e.remove(), ttl || 1000); return e; }
+const fxRing = (x, y, c, s) => fxEl('ring', x, y, {'--c': c, '--s': (s || U * 2.4) + 'px'}, 800);
+const fxText = (x, y, t, c) => fxEl('txt', x, y, {'--c': c || '#ffd54a'}, 1200).textContent = t;
+function fxBurst(x, y, c, n) { n = n || 10; for (let i = 0; i < n; i++) { const a = Math.PI * 2 * i / n + Math.random() * .5, d = U * (0.5 + Math.random() * .7); fxEl('par', x, y, {'--c': c, '--dx': Math.cos(a) * d + 'px', '--dy': Math.sin(a) * d + 'px'}, 700); } }
+function fxArea(x, y, c) { fxEl('sq', x, y, {'--c': c, width: U * 3 + 'px', height: U * 3 + 'px'}, 1000); }
+function fxLine(x1, y1, x2, y2, c) { const dx = CX(x2) - CX(x1), dy = CY(y2) - CY(y1), len = Math.hypot(dx, dy); fxEl('line', x1, y1, {'--c': c, width: len + 'px', transform: `rotate(${Math.atan2(dy, dx)}rad)`}, 600); }
+function fxShake() { const b = $('boardBox'); b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake'); setTimeout(() => b.classList.remove('shake'), 400); }
+function playEngineFx() {
+  const q = game.fx || []; game.fx = []; if (!FXON) return;
+  for (const f of q) {
+    if (f.t === 'shell') { for (const [x, y] of f.cells) { fxRing(x, y, '#ff8a00', U * 1.6); fxBurst(x, y, '#ffb347', 8); } if (f.k) fxShake(); }
+    else if (f.t === 'bullet') { for (const [x, y] of f.cells) { fxRing(x, y, '#4de3ff', U * 1.4); fxBurst(x, y, '#9af0ff', 6); } }
+    else if (f.t === 'respawn') { fxRing(f.x, f.y, '#19d3a8', U * 1.8); fxEl('pillar', f.x, f.y - 0.3, {'--c': '#19d3a8', '--w': U * .7 + 'px', transform: 'translate(-50%,-100%)'}, 900); fxText(f.x, f.y - .6, f.eat ? '重生・吃！' : '重生', '#19d3a8'); if (f.eat) fxShake(); }
+    else if (f.t === 'shield') { fxRing(f.x, f.y, '#f2c230', U * 2); fxText(f.x, f.y - .6, '無敵', '#f2c230'); }
+  }
+}
+function playActFx(a, p, res, deadPos, gained) {
+  if (!FXON) return; const lx = (res.moved || [a.fx, a.fy])[0], ly = (res.moved || [a.fx, a.fy])[1];
+  const far = Math.max(Math.abs(lx - a.fx), Math.abs(ly - a.fy)) > 1;
+  const col = p.c === 'r' ? '#ff6a5e' : '#9fb4e0';
+  if (a.kind === 'ult' && far) fxLine(a.fx, a.fy, lx, ly, '#a35cff'); else if (far) fxLine(a.fx, a.fy, lx, ly, col);
+  if (a.kind === 'ult') {
+    fxRing(lx, ly, '#a35cff', U * 2.6);
+    if (p.t === 'R' && !a.snipe && p.limit === 0 || p.t === 'E' && p.limit === 0) { fxArea(lx, ly, '#4de3ff'); fxText(lx, ly - .7, '眩暈！', '#4de3ff'); }
+    if (p.t === 'G' && a.squad) { fxArea(a.fx, a.fy, '#f2c230'); fxText(a.fx, a.fy - .7, '號令！', '#f2c230'); }
+    if (p.t === 'C' && a.shell) { fxText(a.fx, a.fy - .7, '轟擊！', '#ff8a00'); for (const [dx, dy] of X.ORTH) fxRing(a.fx + dx, a.fy + dy, '#ff8a00', U * .9); }
+    if (p.t === 'C' && a.snipe) { fxLine(a.fx, a.fy, a.tx, a.ty, '#ff4d4d'); fxArea(a.tx, a.ty, '#ff4d4d'); fxText(a.tx, a.ty - .7, '轟炸！', '#ff4d4d'); }
+    if (p.t === 'E' && p.limit > 0) { fxArea(lx, ly, '#ff4d4d'); fxText(lx, ly - .7, '地震！', '#ff6a5e'); fxShake(); }
+    if (p.t === 'R' && p.limit > 0) fxText(lx, ly - .7, '橫掃！', '#ff6a5e');
+    if (p.t === 'S' && a.summon) { fxRing(a.tx, a.ty, '#7a4bd6', U * 1.8); fxText(a.tx, a.ty - .7, '暗影', '#b48bff'); }
+    if (p.t === 'G' && a.extend) fxText(a.fx, a.fy - .7, '極限延長', '#f2c230');
+  } else if (a.swap) { fxRing(a.fx, a.fy, '#f2c230', U * 2); fxRing(lx, ly, '#f2c230', U * 2); fxText(lx, ly - .7, '附身', '#f2c230'); }
+  for (const [x, y, eat] of deadPos) { fxBurst(x, y, eat ? '#ff5a4d' : '#c18bff', eat ? 14 : 9); fxRing(x, y, eat ? '#ff5a4d' : '#c18bff', U * 1.5); }
+  if (gained > 0) fxText(lx, ly + .85, '+' + gained + ' 點', '#6fb4ff');
+  if (deadPos.length >= 2 || (game.st.over && deadPos.length)) fxShake();
+}
+function limitFx(x, y) { if (!FXON) return; fxRing(x, y, '#f2c230', U * 2.6); setTimeout(() => fxRing(x, y, '#fff2a6', U * 1.8), 140); fxBurst(x, y, '#f2c230', 12); fxText(x, y - .8, '極限威能！', '#f2c230'); }
 // ---------- 電腦對手 ----------
 let aiToken = 0, thinking = false, worker = null;
 function aiColor() { const m = $('selMode').value; return m === 'red' ? 'b' : m === 'black' ? 'r' : null; }
@@ -1246,7 +1309,7 @@ function onAIResult(d) {
   if (d.token !== aiToken) return; thinking = false;
   if (!isAITurn()) { render(); return; }
   const a = d.a; let ok = false;
-  if (a && a.kind === 'limit') { const p = game.st.b[a.fy][a.fx]; if (p && X.activateLimit(game, a.fx, a.fy)) { addLog(`🤖 ${COLN[p.c]}${X.sym(p)} (${a.fx},${a.fy}) 進入極限威能！`); ok = true; render(); } }
+  if (a && a.kind === 'limit') { const p = game.st.b[a.fy][a.fx]; if (p && X.activateLimit(game, a.fx, a.fy)) { addLog(`🤖 ${COLN[p.c]}${X.sym(p)} (${a.fx},${a.fy}) 進入極限威能！`); ok = true; render(); limitFx(a.fx, a.fy); } }
   else if (a && a.kind === 'end') { if (game.sess) { X.endTurn(game); if (game.msgs && game.msgs.length) { game.msgs.forEach(m => addLog('　' + m)); game.msgs = []; } if (game.st.over) addLog('★ ' + game.st.over.msg); ok = true; sel = null; acts = []; render(); } }
   else if (a) { const m = X.legalActions(game, a.fx, a.fy, a.kind === 'ult' ? 'ult' : 'move').find(q => X.actKey(q) === a.key); if (m) { ok = true; const L = $('log'), n0 = L.children.length; doAct(m); if (L.children[n0]) L.children[n0].textContent = '🤖 ' + L.children[n0].textContent; } }
   if (!ok) { // 保底：隨便走一個合法動作
@@ -1265,7 +1328,7 @@ function doAct(a) {
   const talentBefore = p.talent;
   const r = X.perform(game, a);
   const after = new Set(); for (let y = 0; y < 10; y++) for (let x = 0; x < 9; x++) { const q = st.b[y][x]; if (q) after.add(q.id); }
-  const dead = []; for (const [id, [q]] of before) if (!after.has(id)) dead.push(`${COLN[q.c]}${X.sym(q)}`);
+  const dead = [], deadPos = []; for (const [id, [q, qx, qy]] of before) if (!after.has(id)) { dead.push(`${COLN[q.c]}${X.sym(q)}`); deadPos.push([qx, qy, qx === a.tx && qy === a.ty]); }
   let line = `${COLN[me]}${X.sym(p)} (${a.fx},${a.fy})` + (a.kind === 'ult' ? ` 大招` : '') + ((a.tx !== a.fx || a.ty !== a.fy) ? `→(${a.tx},${a.ty})` : '');
   if (dead.length) line += `　吃/殺：${dead.join('、')}`;
   if (a.summon || (p.t === 'G' && a.kind === 'ult')) line += `　天降/召回兵`;
@@ -1278,6 +1341,8 @@ function doAct(a) {
   else if (game.sess && game.sess.squad) { sel = null; acts = []; mode = 'move'; toast('號令：可再選周圍的棋子各走一步，或按「結束回合」'); }
   else { const np = r.res.moved || [a.fx, a.fy]; select(np[0], np[1]); }
   render();
+  const gained = (st.b[(r.res.moved || [a.fx, a.fy])[1]] || [])[(r.res.moved || [a.fx, a.fy])[0]] === p ? p.talent - (talentBefore - (a.kind === 'ult' ? 1 : 0)) : 0;
+  playActFx(a, p, r.res, deadPos, gained);
 }
 function click(x, y) {
   const st = game.st; if (st.over || isAITurn()) return;
@@ -1291,7 +1356,7 @@ function click(x, y) {
   if (!game.sess) { sel = null; acts = []; mode = 'move'; } render();
 }
 $('btnUlt').onclick = () => { if (!sel) return; mode = mode === 'ult' ? 'move' : 'ult'; acts = X.legalActions(game, sel[0], sel[1], mode); if (mode === 'ult' && !acts.length) { mode = 'move'; acts = X.legalActions(game, sel[0], sel[1], 'move'); toast('這顆棋現在沒有可用的大招目標'); } render(); };
-$('btnLim').onclick = () => { if (!sel) return; const p = game.st.b[sel[1]][sel[0]]; if (X.activateLimit(game, sel[0], sel[1])) { addLog(`${COLN[p.c]}${X.sym(p)} (${sel[0]},${sel[1]}) 進入極限威能！持續自己 ${X.limitTurns(p)} 回合`); select(sel[0], sel[1]); render(); } };
+$('btnLim').onclick = () => { if (!sel) return; const p = game.st.b[sel[1]][sel[0]]; if (X.activateLimit(game, sel[0], sel[1])) { addLog(`${COLN[p.c]}${X.sym(p)} (${sel[0]},${sel[1]}) 進入極限威能！持續自己 ${X.limitTurns(p)} 回合`); select(sel[0], sel[1]); render(); limitFx(sel[0], sel[1]); } };
 $('btnEnd').onclick = () => { if (!game.sess) return; X.endTurn(game); if (game.msgs && game.msgs.length) { game.msgs.forEach(m => addLog('　' + m)); game.msgs = []; } sel = null; acts = []; mode = 'move'; if (game.st.over) addLog('★ ' + game.st.over.msg); render(); };
 $('btnCan').onclick = () => { if (game.sess) return; sel = null; acts = []; mode = 'move'; render(); };
 $('btnNew').onclick = () => { if (confirm('確定要開新遊戲嗎？')) newGame(); };
