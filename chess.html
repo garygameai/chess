@@ -284,7 +284,6 @@
       <div class="lvls" id="dPick" style="display:none">
         <button class="btn btn-secondary" data-dl="1">簡單</button><button class="btn btn-secondary" data-dl="2">普通</button>
         <button class="btn btn-secondary" data-dl="3">困難</button><button class="btn btn-secondary" data-dl="4">最難</button>
-        <button class="btn btn-gold" data-ds="red">我執紅（先手）</button><button class="btn btn-gold" data-ds="black">我執黑（後手）</button>
       </div>
       <button class="btn btn-secondary" id="dBack">← 回選擇模式</button>
     </div>
@@ -299,8 +298,7 @@
     $('dAI').onclick=function(){$('dPick').style.display='grid'};
     function go(m,l){$('dabanFrame').src='daban.html?m='+m+'&lv='+l;$('dabanPlay').style.display='block';}
     document.querySelector('[data-dm="pvp"]').onclick=function(){go('pvp','4')};
-    document.querySelectorAll('[data-dl]').forEach(function(b){b.onclick=function(){lv=b.dataset.dl;document.querySelectorAll('[data-dl]').forEach(function(x){x.style.outline=x===b?'2px solid #f2c230':''})}});
-    document.querySelectorAll('[data-ds]').forEach(function(b){b.onclick=function(){go(b.dataset.ds,lv)}});
+    document.querySelectorAll('[data-dl]').forEach(function(b){b.onclick=function(){go(Math.random()<.5?'red':'black',b.dataset.dl)}});
     addEventListener('message',function(e){if(e.data==='closeDaban'){$('dabanPlay').style.display='none';$('dabanFrame').src='about:blank';}});
   })();
   </script>
