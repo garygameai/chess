@@ -106,7 +106,7 @@ a.home{color:#fff;text-decoration:none;display:block;text-align:center}
         <button class="b-end" id="btnEnd" disabled>結束回合</button>
         <button class="b-can" id="btnCan" disabled>取消選擇</button>
         <button class="b-new" id="btnNew">新遊戲</button>
-        <button class="b-back"><a class="home" href="index.html">← V3 首頁</a></button>
+        <button class="b-back"><a class="home" href="chess.html" onclick="if(parent!==window){parent.postMessage('closeDaban','*');return false;}">← 小盤</a></button>
       </div>
       <h3>選取的棋子</h3><div id="info">點選你的棋子來查看天賦與技能。</div>
     </div>
