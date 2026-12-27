@@ -90,6 +90,7 @@ a.home{color:#fff;text-decoration:none;display:block;text-align:center}
   <div class="credit">創作者：Gary2000　＋　© 2026</div>
 </header>
 <div id="banner" class="r"></div>
+<div id="moveTimer" style="text-align:center;font-weight:700;min-height:22px;margin:4px 0"></div>
 <div class="wrap">
   <div id="boardBox"><div class="board" id="board"></div></div>
   <div style="display:flex;flex-direction:column;gap:12px;align-items:center">
@@ -1289,6 +1290,21 @@ function limitFx(x, y) { if (!FXON) return; fxRing(x, y, '#f2c230', U * 2.6); se
 // ---------- 電腦對手 ----------
 let aiToken = 0, thinking = false, worker = null;
 function aiColor() { const m = $('selMode').value; return m === 'red' ? 'b' : m === 'black' ? 'r' : null; }
+
+const MOVE_LIMIT = 45, MT = { key: '', t0: 0 };
+window._MT = MT;
+function mtTick() {
+  const el = $('moveTimer'); if (!el || !game) return;
+  const st = game.st;
+  if (!aiColor() || st.over) { el.textContent = ''; MT.key = ''; return; }
+  if (isAITurn()) { el.textContent = '電腦思考中…不計時'; el.style.color = ''; MT.key = ''; return; }
+  const key = game.id + ':' + st.ply + ':' + st.turn; if (!game.id) game.id = Math.random();
+  if (key !== MT.key) { MT.key = key; MT.t0 = Date.now(); }
+  const left = Math.ceil((MT.t0 + MOVE_LIMIT * 1000 - Date.now()) / 1000);
+  el.textContent = '⏱ 你還有 ' + Math.max(0, left) + ' 秒'; el.style.color = left <= 10 ? '#ff5a4d' : left <= 20 ? '#ffd54a' : '';
+  if (left <= 0) { MT.key = ''; const me = st.turn; st.over = { winner: me === 'r' ? 'b' : 'r', msg: '你超過 ' + MOVE_LIMIT + ' 秒沒有下棋，時間到，判負' }; addLog('★ ' + st.over.msg); aiToken++; thinking = false; render(); }
+}
+setInterval(mtTick, 250);
 function isAITurn() { return !!aiColor() && game && !game.st.over && game.st.turn === aiColor(); }
 function getWorker() {
   if (worker !== null) return worker || null;
