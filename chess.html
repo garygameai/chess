@@ -313,7 +313,7 @@
       <div class="label">紅方天賦點(合計)</div><div class="value" id="redTalent">0</div><div class="sub" id="redSub"></div>
     </div>
     <div class="info-card">
-      <div class="label">目前回合</div><div class="value" id="turnDisplay">—</div>
+      <div class="label">目前回合</div><div class="value" id="turnDisplay">—</div><div class="sub" id="moveTimer" style="font-weight:700"></div>
     </div>
     <div class="info-card black" id="cardBlack">
       <div class="label">黑方天賦點(合計)</div><div class="value" id="blackTalent">0</div><div class="sub" id="blackSub"></div>
@@ -366,6 +366,7 @@
         <li><b>吃 vs 殺</b>：吃＝落點的棋子被移除（可能吃到隊友）；殺＝其他擊殺方式，會使範圍內暗棋現形，且不會誤殺隊友。只有「吃」到敵人才 +1 天賦（殺不加點），且天賦點記在「動手的那顆棋子」右上角，棋子被吃就一起消失；大招與極限威能都扣該棋子自己的點數。</li>
         <li><b>大招</b>：花 1 點天賦，選棋後按「使用大招」再選目標（取消不扣點）。</li>
         <li><b>極限威能</b>：花該棋子 3 點天賦，該棋子持續自己兩個回合，一般技能/大招強化。連動技能中可按「結束回合」提前結束。</li>
+        <li><b>時間限制</b>：線上對戰與對電腦時，玩家每一步（含連動技能）限時 45 秒，超時判負。對電腦時電腦思考不計時；雙人同機不限時。</li>
         <li><b>眩暈</b>：九宮格內敵人兩個回合不能移動，並翻開範圍內所有暗棋。</li>
         <li><b>勝利</b>：吃光對方所有棋子；暗棋都翻完後，若一方永遠吃不到對方任何棋子（沒有可用天賦、一般技能也吃不到），另一方直接獲勝；若長時間無人吃子或雙方都無棋可動，比較剩餘棋力（階級總和＋天賦）。<br>重複走位：同一局面最多出現 3 次，第 4 次的單純移動不能走。</li>
       </ul>
@@ -387,7 +388,7 @@ const MODE_INFO = {
   guard:  { name:'護帥戰', desc:'帥或將被吃（或被殺）就輸，其他棋可以隨便犧牲' },
   fog:    { name:'迷霧模式', desc:'敵方明棋只有在你棋子周圍一格才看得見；只能對戰 AI' }
 };
-const GUARD_RULES = '<ul class="skill-list"><li><b>護帥戰・開局</b>：帥和將一開始就是翻開的，位置隨機，但彼此至少隔 2 格（不會相鄰）。其他棋蓋著。</li><li><b>護帥戰・規則</b>：只要你的帥（將）被吃、被殺，立刻輸；先吃掉（殺掉）對方帥（將）的人贏。其他棋子被吃光也不算輸，可以盡量當誘餌、犧牲。</li><li>暗吃到自己的帥（將）也算被吃，會輸。其他規則（暗吃、天賦、大招、極限威能）同一般模式。</li></ul>';
+const GUARD_RULES = '<ul class="skill-list"><li><b>護帥戰・開局</b>：所有棋（包含帥和將）一開始都蓋著，位置隨機，看不出誰是帥將。</li><li><b>護帥戰・規則</b>：只要你的帥（將）被吃、被殺，立刻輸；先吃掉（殺掉）對方帥（將）的人贏。其他棋子被吃光也不算輸，可以盡量當誘餌、犧牲。</li><li>暗吃到自己的帥（將）也算被吃，會輸。其他規則（暗吃、天賦、大招、極限威能）同一般模式。</li></ul>';
 const FOG_RULES = '<ul class="skill-list"><li><b>迷霧模式・翻棋限制</b>：雙方的第一步都可以翻任何一顆暗棋；之後只能翻「亮區」（自己棋子周圍一格內）的暗棋。</li><li><b>迷霧模式・看不見的事</b>：發生在暗區的吃子、死亡、天賦增加你都看不到，剩餘棋子只統計你親眼看到的死亡；對手的天賦點也顯示「？」。</li><li><b>迷霧模式・規則</b>：你只看得到「自己棋子周圍一格（九宮格）」內的敵方明棋；範圍外的敵棋完全看不到（暗棋永遠看得到，是蓋著的）。電腦也一樣，看不到你沒進入它視野的棋，只會記得它上次看到的位置。</li><li><b>對手的路徑</b>：對手剛走過的路徑會用金色框標示給你；但如果整條路徑都在你的視野外，你就完全看不到。</li><li><b>撞到看不見的敵人</b>：你的移動目標若剛好有你看不見的敵人：吃得掉就吃；吃不掉且對方更大，你的棋被吃；否則彈回、這回合結束。</li><li>因為同一個螢幕會互相偷看，迷霧模式不能雙人，只能對戰 AI。</li></ul>';
 const WATER_RULES = '<ul class="skill-list"><li><b>水上輕功飄・規則</b>：棋盤變成 9 欄×5 列（45 格）。一條橫河與一條直河（位置每局隨機，但一定把棋盤分成四區）穿過棋盤，共 13 格水面；開局 32 顆棋只擺在陸地，水面全空。</li><li><b>走在水上</b>：棋子可以走上水面（單純移動、技能落點都可以）。站在水上的棋子，只要<b>被眩暈、被殺、被吃</b>就立刻死亡（被眩暈不再是暈兩回合，而是直接落水）。</li><li><b>水上被吃不論大小</b>：任何敵方棋子都能吃水上的棋子（階級、兵不能吃的限制全部不算），不過吃完你自己就站在水上了。</li><li>其他規則（暗吃、天賦、大招、極限威能）和一般模式相同。顯示座標仍是 (x,y)，水面也算一格。</li></ul>';
 const MODE_RULES = { normal:'', water:WATER_RULES, guard:GUARD_RULES, fog:FOG_RULES };
@@ -517,6 +518,30 @@ function updateTurnBanner() {
   }
   tb.className = cls; tb.textContent = txt;
 }
+// ---- 每步 45 秒限時（線上對戰、對電腦時只計玩家）----
+const MOVE_LIMIT = 45;
+const MT = { key:'', t0:0 };
+function mtTimed() { return ON.active ? true : !!vsAI; }
+function mtOnClock() { if (gameOver) return false; if (ON.active) return !!ON.pieceBySlot; return vsAI && (!firstFlipDone || current === playerColor); }
+function mtTick() {
+  const el = $('moveTimer'); if (!el) return;
+  if (!mtTimed() || gameOver || (ON.active && !ON.pieceBySlot)) { el.textContent = ''; MT.key = ''; ON.oppLate = false; return; }
+  const onClock = ON.active ? true : mtOnClock();
+  if (!onClock) { el.textContent = '電腦思考中…不計時'; el.style.color = ''; MT.key = ''; return; }
+  const key = gameId + ':' + turnNo + ':' + current + ':' + (firstFlipDone ? 1 : 0);
+  if (key !== MT.key) { MT.key = key; MT.t0 = Date.now(); }
+  const left = Math.ceil((MT.t0 + MOVE_LIMIT * 1000 - Date.now()) / 1000);
+  const mine = ON.active ? ON.myTurn() : true;
+  el.textContent = ON.active ? (mine ? `⏱ 你還有 ${Math.max(0, left)} 秒` : `⏱ 對手還有 ${Math.max(0, left)} 秒`) : `⏱ 你還有 ${Math.max(0, left)} 秒`;
+  el.style.color = left <= 10 ? '#ff5a4d' : left <= 20 ? '#ffd54a' : '';
+  ON.oppLate = ON.active && !mine && left <= -15;
+  if (left <= 0 && mine) {
+    MT.key = '';
+    if (ON.active) ON.timeout();
+    else { const me = playerColor || 'red'; finishGame('你超過 ' + MOVE_LIMIT + ' 秒沒有下棋，時間到，判負', opp(me)); }
+  }
+}
+setInterval(mtTick, 250);
 function humanTurn() { if (ON.active) return ON.humanTurn(); return !gameOver && !busy && (!vsAI || !firstFlipDone || current===playerColor); }
 function selPiece() { return selected ? board[selected.r][selected.c] : null; }
 
@@ -1124,17 +1149,6 @@ function newGame(ai = false) {
   board = emptyBoard();
   let pieces = ON.active ? ON.makePieces() : createPieces();
   let idx = 0;
-  if (gameMode === 'guard') {          // 護帥戰：帥將一開始就翻開，且彼此至少隔 2 格（不相鄰）
-    let gens;
-    if (ON.active) gens = ['red','black'].map(color => ({ type:'general', color, faceUp:false, stunned:0, talent:0, limit:0 }));
-    else { gens = pieces.filter(p => p.type === 'general'); pieces = pieces.filter(p => p.type !== 'general'); }
-    gens.forEach(g => g.faceUp = true);
-    const all = []; for (let r=0; r<ROWS; r++) for (let c=0; c<COLS; c++) all.push([r,c]);
-    const a = all[Math.floor(RNG()*all.length)];
-    const far = all.filter(([r,c]) => Math.max(Math.abs(r-a[0]), Math.abs(c-a[1])) >= 2);
-    const b = far[Math.floor(RNG()*far.length)];
-    board[a[0]][a[1]] = gens[0]; board[b[0]][b[1]] = gens[1];
-  }
   for (let r=0; r<ROWS; r++) for (let c=0; c<COLS; c++) if (!isWater(r,c) && !board[r][c]) { board[r][c] = pieces[idx++]; if (ON.active) ON.cellSlot(r, c, board[r][c]); }
   current = 'red'; playerColor = null; vsAI = ai;
   selected = null; possibleMoves = []; mode = 'normal'; sess = null;
@@ -2567,7 +2581,7 @@ function aiSessDecide(cfg) {
   const dets = Math.min(cfg.dets, 3), bud = cfg.budget * 0.6;
   const cont = () => {
     const e = evalFast(me);
-    return Math.abs(e) > 5000 ? e : ab(opp(me), cfg.depth-1, -Infinity, Infinity, me, cfg, 0);
+    return Math.abs(e) > 5000 ? e : ab(opp(me), Math.min(cfg.depth-1, cfg.depth >= 10 ? 4 : 3), -Infinity, Infinity, me, cfg, 0);   // 連動中只看淺層，避免第一個選項（停手）把時間用光、其他續打選項沒被評估
   };
   for (let d=0; d<dets; d++) {
     const undo = determinize();
@@ -2884,6 +2898,6 @@ newGame(false);
 </script>
 
 
-<script src="mpcrypto.js?v=6"></script>
-<script type="module" src="online.js?v=6"></script>
+<script src="mpcrypto.js?v=7"></script>
+<script type="module" src="online.js?v=7"></script>
 </body></html>

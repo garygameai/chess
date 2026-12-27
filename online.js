@@ -30,7 +30,7 @@ function mulberry(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Ma
 
 function idList(mode) {
   const l = [];
-  for (const color of ['red', 'black']) for (const t of ORDER) for (let i = 0; i < COUNT[t]; i++) if (!(mode === 'guard' && t === 'general')) l.push({color, type: t});
+  for (const color of ['red', 'black']) for (const t of ORDER) for (let i = 0; i < COUNT[t]; i++) l.push({color, type: t});
   return l;
 }
 
@@ -137,11 +137,12 @@ async function pump() {
     for (;;) {
       const raw = theirs()['e' + nextIn]; if (!raw) break;
       let ev; try { ev = JSON.parse(raw); } catch (e) { ev = null; }
-      const ok = ev && ['c', 'u', 'l', 'e', 'x', 'r'].includes(ev.t) && (ev.t !== 'c' || (Number.isInteger(ev.r) && Number.isInteger(ev.c) && inBound(ev.r, ev.c)));
+      const ok = ev && ['c', 'u', 'l', 'e', 'x', 'r', 't'].includes(ev.t) && (ev.t !== 'c' || (Number.isInteger(ev.r) && Number.isInteger(ev.c) && inBound(ev.r, ev.c)));
       while (!idle()) await sleep(25);
       if (gameOver) break;
       ON.lastAct = Date.now();
       if (ok && ev.t === 'r') { ON.noAudit = false; finishGame('對手投降了', ON.myColor || 'draw'); }
+      else if (ok && ev.t === 't') { ON.noAudit = false; finishGame('對手超過 45 秒沒有下棋，時間到，你獲勝', ON.myColor || 'draw'); }
       else if (ok) applyEvent(ev);
       nextIn++;
       await sleep(0);
@@ -261,7 +262,7 @@ function step() {
   const mode = (G.am || {}).mode;
   if (!OKMODES.includes(mode)) return;
   if (!seedHex) { seedHex = rndHex(16); once('sc', async () => W(mk(role) + '/sc', await sha256(seedHex))); }
-  if (!M) { N = mode === 'guard' ? 30 : 32; M = MP.make(N); P = new M.Player(role); }
+  if (!M) { N = 32; M = MP.make(N); P = new M.Player(role); }
   olMsg('準備中…洗牌與雙方亂數同步');
   if (G.am && G.bm && G.am.sc && G.bm.sc) once('sd', () => W(mk(role) + '/sd', seedHex));
   if (!seedReady && G.am && G.bm && G.am.sd && G.bm.sd) {
@@ -300,7 +301,7 @@ function startGame(mode) {
   for (const id of ['btnNew', 'btnVsAI', 'btn2P']) { const e = $(id); if (e) e.style.display = 'none'; }
   const bb = $('btnBack'); if (bb) bb.replaceWith(Object.assign(bb.cloneNode(true), {onclick: () => location.reload()}));
   makeBar(); bar();
-  addLog('線上對戰開始（版本 v6）：你是玩家 ' + role.toUpperCase() + '，房間 ' + code);
+  addLog('線上對戰開始（版本 v7）：你是玩家 ' + role.toUpperCase() + '，房間 ' + code);
   setStatus(ON.role === ON.firstFlipper ? '你先翻棋：翻一子決定你的顏色' : '等對手先翻棋…');
   updateTurnBanner();
   pump();
@@ -309,6 +310,7 @@ function startGame(mode) {
 // ---------- 連線列：房間、顏色、對手狀態、投降、再來一局 ----------
 let offSince = null;
 const oppRole = () => role === 'a' ? 'b' : 'a';
+ON.timeout = () => { if (gameOver) return; sendN++; W(mk(role) + '/e' + sendN, JSON.stringify({t: 't'})); ON.noAudit = false; finishGame('你超過 45 秒沒有下棋，時間到，判負', ON.myColor ? opp(ON.myColor) : 'draw'); };
 function makeBar() {
   if ($('olBar')) { $('olAgain').textContent = '再來一局'; $('olAgain').disabled = false; return; }
   const d = document.createElement('div'); d.id = 'olBar'; d.className = 'note';
@@ -334,7 +336,7 @@ function bar() {
   $('olInfo').textContent = '房間 ' + code + '　你是 ' + col + '　對手：' + (on ? '在線' : '離線 ' + off + ' 秒');
   const idleSec = Math.round((Date.now() - (ON.lastAct || Date.now())) / 1000);
   const mine = ON.active && ON.myTurn();
-  $('olClaim').style.display = (!gameOver && ON.active && !mine && ((!on && off >= 20) || idleSec >= 120)) ? '' : 'none';
+  $('olClaim').style.display = (!gameOver && ON.active && !mine && ((!on && off >= 20) || idleSec >= 120 || ON.oppLate)) ? '' : 'none';
   $('olResign').style.display = (!gameOver && ON.active) ? '' : 'none';
   $('olAgain').style.display = gameOver ? '' : 'none';
 }
