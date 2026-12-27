@@ -263,16 +263,47 @@
   <div id="homeView" class="view">
     <h1>大招版象棋 V3・小盤</h1>
     <div style="text-align:center;color:var(--muted);font-size:13px;margin:-6px 0 6px">創作者：Gary2000　© 2026 保留所有權利</div>
-    <div style="text-align:center;margin:0 0 10px"><a href="#daban" style="color:#f2c230;font-weight:700">♟ 往下看：大盤大招版象棋（標準 9×10）</a></div>
+    
     <div class="home-sub">選擇遊戲模式</div>
     <div class="mode-grid">
       <button class="mode-card" data-mode="normal"><div class="mt">一般大招版</div><div class="md">4×8 暗棋，吃子累積天賦，用天賦放大招、開極限威能。</div></button>
       <button class="mode-card water" data-mode="water"><div class="mt">水上輕功飄</div><div class="ms">岌岌可危</div><div class="md">兩條河把棋盤切成四區（共 45 格），河每局位置不同。棋子可以走上水，但在水上遇到眩暈、殺、被吃就會立刻死亡。</div></button>
       <button class="mode-card" data-mode="guard"><div class="mt">護帥戰</div><div class="md">只要帥或將被吃就輸，其他棋都可以犧牲。保護自己的帥、獵殺對方的帥。</div></button>
       <button class="mode-card" data-mode="fog" style="border-color:#6b5b95"><div class="mt">迷霧模式</div><div class="md">敵方明棋只有在你棋子周圍一格才看得見，對手路徑會標示出來。只能對戰 AI。</div></button>
+      <button class="mode-card" id="dabanCard" style="border-color:#f2c230"><div class="mt">大盤大招版象棋</div><div class="ms">標準 9×10</div><div class="md">標準將軍制象棋，天賦、大招、極限威能。可雙人同機或對電腦。</div></button>
       <div class="mode-card soon"><div class="mt">更多模式</div><div class="md">敬請期待…</div></div>
     </div>
   </div>
+
+  <div id="dabanView" class="view" style="display:none">
+    <h1>大盤大招版象棋</h1>
+    <div class="home-sub">標準 9×10 ・ 選擇對戰方式</div>
+    <div class="menu">
+      <button class="btn btn-primary" data-dm="pvp">雙人同機</button>
+      <button class="btn btn-primary" id="dAI">對戰電腦</button>
+      <div class="lvls" id="dPick" style="display:none">
+        <button class="btn btn-secondary" data-dl="1">簡單</button><button class="btn btn-secondary" data-dl="2">普通</button>
+        <button class="btn btn-secondary" data-dl="3">困難</button><button class="btn btn-secondary" data-dl="4">最難</button>
+        <button class="btn btn-gold" data-ds="red">我執紅（先手）</button><button class="btn btn-gold" data-ds="black">我執黑（後手）</button>
+      </div>
+      <button class="btn btn-secondary" id="dBack">← 回選擇模式</button>
+    </div>
+  </div>
+  <div id="dabanPlay" style="display:none;position:fixed;inset:0;z-index:300;background:#10131a"><iframe id="dabanFrame" style="width:100%;height:100%;border:0" title="大盤"></iframe></div>
+  <script>
+  (function(){
+    var $=function(i){return document.getElementById(i)},lv='4',side='red';
+    function show(v){$('homeView').style.display=v==='home'?'':'none';$('dabanView').style.display=v==='d'?'':'none';}
+    $('dabanCard').onclick=function(){show('d');window.scrollTo(0,0)};
+    $('dBack').onclick=function(){show('home')};
+    $('dAI').onclick=function(){$('dPick').style.display='grid'};
+    function go(m,l){$('dabanFrame').src='daban.html?m='+m+'&lv='+l;$('dabanPlay').style.display='block';}
+    document.querySelector('[data-dm="pvp"]').onclick=function(){go('pvp','4')};
+    document.querySelectorAll('[data-dl]').forEach(function(b){b.onclick=function(){lv=b.dataset.dl;document.querySelectorAll('[data-dl]').forEach(function(x){x.style.outline=x===b?'2px solid #f2c230':''})}});
+    document.querySelectorAll('[data-ds]').forEach(function(b){b.onclick=function(){go(b.dataset.ds,lv)}});
+    addEventListener('message',function(e){if(e.data==='closeDaban'){$('dabanPlay').style.display='none';$('dabanFrame').src='about:blank';}});
+  })();
+  </script>
 
   <div id="modeView" class="view" style="display:none">
     <h1 id="modeTitle">大招版象棋</h1>
@@ -2900,6 +2931,6 @@ newGame(false);
 
 <script src="mpcrypto.js?v=7"></script>
 <script type="module" src="online.js?v=7"></script>
-<section id="daban" style="max-width:1200px;margin:40px auto 0;padding-top:20px;border-top:2px solid #2c3446"><iframe id="dabanFrame" src="daban.html" loading="lazy" title="大盤大招版象棋" style="width:100%;height:1100px;border:0;display:block"></iframe></section>
-<script>addEventListener('message',function(e){if(e.data&&e.data.dabanH){document.getElementById('dabanFrame').style.height=(e.data.dabanH+20)+'px';}});</script>
+
+
 </body></html>

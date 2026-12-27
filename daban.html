@@ -107,7 +107,7 @@ a.home{color:#fff;text-decoration:none;display:block;text-align:center}
         <button class="b-end" id="btnEnd" disabled>結束回合</button>
         <button class="b-can" id="btnCan" disabled>取消選擇</button>
         <button class="b-new" id="btnNew">新遊戲</button>
-        <button class="b-back"><a class="home" href="chess.html" id="homeLink">← 暗棋版</a></button>
+        <button class="b-back"><a class="home" href="chess.html" id="homeLink" onclick="if(parent!==window){parent.postMessage('closeDaban','*');return false;}">← 返回</a></button>
       </div>
       <h3>選取的棋子</h3><div id="info">點選你的棋子來查看天賦與技能。</div>
     </div>
@@ -1380,7 +1380,8 @@ $('ovNew').onclick = newGame;
 $('btnCopy').onclick = async () => { const t = [...$('log').children].map(d => d.textContent).join('\n'); try { await navigator.clipboard.writeText(t); toast('已複製戰報'); } catch (e) { toast('複製失敗'); } };
 window.addEventListener('resize', () => { layout(); render(); });
 window.__game = () => game; window.__X = X;
+{ const q = new URLSearchParams(location.search); if (['pvp','red','black'].includes(q.get('m'))) $('selMode').value = q.get('m'); if (['1','2','3','4'].includes(q.get('lv'))) $('selLv').value = q.get('lv'); }
 $('selMode').dataset.v = $('selMode').value; layout(); newGame();
 })();
-</script><script>if(parent!==window){var hl=document.getElementById('homeLink');if(hl)hl.style.display='none';setInterval(function(){parent.postMessage({dabanH:document.documentElement.scrollHeight},'*')},500);}</script>
+</script><script></script>
 </body></html>
