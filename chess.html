@@ -263,13 +263,7 @@
   <div id="homeView" class="view">
     <h1>大招版象棋 V3・小盤</h1>
     <div style="text-align:center;color:var(--muted);font-size:13px;margin:-6px 0 6px">創作者：Gary2000　© 2026 保留所有權利</div>
-    <div style="text-align:center;margin:0 0 10px"><a href="#" id="openDaban" style="color:#f2c230;font-weight:700">♟ 切換到大盤大招版象棋（標準 9×10）</a></div>
-<div id="dabanWrap" style="display:none;position:fixed;inset:0;z-index:9999;background:#10131a"><iframe id="dabanFrame" style="width:100%;height:100%;border:0" title="大盤"></iframe></div>
-<script>
-(function(){var w=document.getElementById('dabanWrap'),f=document.getElementById('dabanFrame');
-document.getElementById('openDaban').onclick=function(e){e.preventDefault();if(!f.src)f.src='daban.html';w.style.display='block';};
-addEventListener('message',function(e){if(e.data==='closeDaban')w.style.display='none';});})();
-</script>
+    <div style="text-align:center;margin:0 0 10px"><a href="#daban" style="color:#f2c230;font-weight:700">♟ 往下看：大盤大招版象棋（標準 9×10）</a></div>
     <div class="home-sub">選擇遊戲模式</div>
     <div class="mode-grid">
       <button class="mode-card" data-mode="normal"><div class="mt">一般大招版</div><div class="md">4×8 暗棋，吃子累積天賦，用天賦放大招、開極限威能。</div></button>
@@ -2906,4 +2900,6 @@ newGame(false);
 
 <script src="mpcrypto.js?v=7"></script>
 <script type="module" src="online.js?v=7"></script>
+<section id="daban" style="max-width:1200px;margin:40px auto 0;padding-top:20px;border-top:2px solid #2c3446"><iframe id="dabanFrame" src="daban.html" loading="lazy" title="大盤大招版象棋" style="width:100%;height:1100px;border:0;display:block"></iframe></section>
+<script>addEventListener('message',function(e){if(e.data&&e.data.dabanH){document.getElementById('dabanFrame').style.height=(e.data.dabanH+20)+'px';}});</script>
 </body></html>
