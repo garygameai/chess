@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset="utf8"></head><body>
 <!-- © 2026 Gary2000. All rights reserved. -->
-<title>大招版象棋 2.0</title>
+<title>大招版象棋 V3・小盤</title>
 <style>
   :root { color-scheme: dark;
     --bg: #1a1d23; --panel: #242830; --border: #3a404c;
@@ -261,9 +261,9 @@
 </head>
 <body>
   <div id="homeView" class="view">
-    <h1>大招版象棋 2.0</h1>
+    <h1>大招版象棋 V3・小盤</h1>
     <div style="text-align:center;color:var(--muted);font-size:13px;margin:-6px 0 6px">創作者：Gary2000　© 2026 保留所有權利</div>
-    <div style="text-align:center;margin:0 0 10px"><a href="daban.html" style="color:#f2c230;font-weight:700">♟ 試玩新模式：大盤大招版象棋（標準 9×10）→</a></div>
+    <div style="text-align:center;margin:0 0 10px"><a href="index.html" style="color:#9fb4e0;font-weight:700;margin-right:14px">← V3 首頁</a><a href="daban.html" style="color:#f2c230;font-weight:700">♟ 大盤大招版象棋（標準 9×10）</a></div>
     <div class="home-sub">選擇遊戲模式</div>
     <div class="mode-grid">
       <button class="mode-card" data-mode="normal"><div class="mt">一般大招版</div><div class="md">4×8 暗棋，吃子累積天賦，用天賦放大招、開極限威能。</div></button>
@@ -2848,7 +2848,7 @@ function aiStep() {
   const btn = $('btnCopyRec');
   if (!btn) return;
   btn.addEventListener('click', async () => {
-    const head = `大招版象棋 2.0【${MODE_INFO[gameMode].name}】${gameMode==='water' ? `（棋盤 ${COLS}×${ROWS}，橫河 y=${waterR}，直河 x=${waterC}，「～」為水面）` : ''} 對局紀錄　對手：${vsAI ? (aiLevel===5 ? 'Claude' : '電腦（' + ['','簡單','中等','困難','最難'][aiLevel] + '）') : '雙人'}　你執：${playerColor ? sideName(playerColor) : '尚未決定'}\n\n`;
+    const head = `大招版象棋 V3 小盤【${MODE_INFO[gameMode].name}】${gameMode==='water' ? `（棋盤 ${COLS}×${ROWS}，橫河 y=${waterR}，直河 x=${waterC}，「～」為水面）` : ''} 對局紀錄　對手：${vsAI ? (aiLevel===5 ? 'Claude' : '電腦（' + ['','簡單','中等','困難','最難'][aiLevel] + '）') : '雙人'}　你執：${playerColor ? sideName(playerColor) : '尚未決定'}\n\n`;
     let text = head + fullRec.join('\n');
     if (gameOver && initLayout) text += '\n\n── 開局真實排列（遊戲結束後才附上暗棋身分）──\n' + initLayout;
     try { await navigator.clipboard.writeText(text); btn.textContent = '已複製'; setTimeout(() => { btn.textContent = '複製完整對局紀錄'; }, 1600); return; } catch (e) {}
