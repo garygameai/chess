@@ -1342,7 +1342,7 @@ const SKILL = {
   C: {n: '一般：直線走，隔一子才能吃。', u: '轟擊：向上下左右各發一發砲彈，下一手落在距離一格的四個十字格，殺掉敵人（不含帥將）。', ln: '跳吃後，殺掉落點周圍九宮格的敵人（單純走一步不爆）。', lu: '轟擊加爆破：不用炮架，殺掉同行同列任一敵人，目標周圍九宮格也殺掉（不含帥將）。'},
   S: {n: '一般：向前一步，過河後可左右。被擊殺時若有天賦點（有大招），耗 1 點，雙方各走一手後在陣亡的位置重生，剩下的點數帶回來。', u: '（被動）重生：需要至少 1 點天賦，被殺時自動發動，沒有主動大招。', ln: '每回合 2 步，吃到敵人再 +2 步（可疊加）。', lu: '召回已陣亡的兵為「暗影」：放在周圍 5×5 空格（不可在敵方宮殿），不耗步數，不會自然消失，被敵人吃掉不給對方點數；己方棋子吃掉自己的暗影，暗影變成 1 點，加上它吃敵人累積的點數，全給那顆棋。（極限威能只要 2 點）'}
 };
-function newGame() { game = X.newGame(); sel = null; mode = 'move'; acts = []; lastMove = null; $('log').innerHTML = ''; $('ov').classList.remove('show'); addLog('— 新遊戲，紅方先行 —' + (aiColor() ? `（電腦執${COLN[aiColor()]}，${$('selLv').selectedOptions[0].textContent}）` : '')); render(); aiToken++; thinking = false; setTimeout(maybeAI, 300); }
+function newGame() { { const nf = NET.on ? NET.myColor === 'b' : aiColor() === 'r'; if (nf !== FLIP) { FLIP = nf; layout(); } } game = X.newGame(); sel = null; mode = 'move'; acts = []; lastMove = null; $('log').innerHTML = ''; $('ov').classList.remove('show'); addLog('— 新遊戲，紅方先行 —' + (aiColor() ? `（電腦執${COLN[aiColor()]}，${$('selLv').selectedOptions[0].textContent}）` : '')); render(); aiToken++; thinking = false; setTimeout(maybeAI, 300); }
 function addLog(t) { const d = document.createElement('div'); d.textContent = t; $('log').appendChild(d); $('log').scrollTop = 1e9; }
 function toast(t) { const e = $('toast'); e.textContent = t; e.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('show'), 1600); }
 
@@ -1359,17 +1359,19 @@ function layout() {
   svg += `<line x1="${X0(3)}" y1="${Y0(0)}" x2="${X0(5)}" y2="${Y0(2)}"/><line x1="${X0(5)}" y1="${Y0(0)}" x2="${X0(3)}" y2="${Y0(2)}"/><line x1="${X0(3)}" y1="${Y0(7)}" x2="${X0(5)}" y2="${Y0(9)}"/><line x1="${X0(5)}" y1="${Y0(7)}" x2="${X0(3)}" y2="${Y0(9)}"/>`;
   svg += `<rect x="${X0(0) - 5}" y="${Y0(0) - 5}" width="${8 * U + 10}" height="${9 * U + 10}" stroke-width="3"/>`;
   svg += `<g fill="#7a5420" stroke="none" font-size="${Math.round(U * .5)}" text-anchor="middle" font-weight="700"><text x="${X0(2)}" y="${Y0(4.5) + U * .18}">楚　河</text><text x="${X0(6)}" y="${Y0(4.5) + U * .18}">漢　界</text></g>`;
-  for (let x = 0; x < 9; x++) svg += `<text x="${X0(x)}" y="${Y0(9) + PAD * .62}" fill="#7a5420" stroke="none" font-size="${Math.round(U * .28)}" text-anchor="middle">${x}</text>`;
-  for (let y = 0; y < 10; y++) svg += `<text x="${PAD * .32}" y="${Y0(y) + U * .1}" fill="#7a5420" stroke="none" font-size="${Math.round(U * .28)}" text-anchor="middle">${y}</text>`;
+  for (let x = 0; x < 9; x++) svg += `<text x="${X0(x)}" y="${Y0(9) + PAD * .62}" fill="#7a5420" stroke="none" font-size="${Math.round(U * .28)}" text-anchor="middle">${DX(x)}</text>`;
+  for (let y = 0; y < 10; y++) svg += `<text x="${PAD * .32}" y="${Y0(y) + U * .1}" fill="#7a5420" stroke="none" font-size="${Math.round(U * .28)}" text-anchor="middle">${DY(y)}</text>`;
   svg += '</svg>';
   b.innerHTML = svg; pcEls.clear();
   for (let y = 0; y < 10; y++) for (let x = 0; x < 9; x++) {
     const t = document.createElement('div'); t.className = 'pt'; t.dataset.x = x; t.dataset.y = y; t.id = `pt${x}_${y}`;
-    Object.assign(t.style, {left: (PAD + x * U - U * .5) + 'px', top: (PAD + y * U - U * .5) + 'px', width: U + 'px', height: U + 'px'});
+    Object.assign(t.style, {left: (PAD + DX(x) * U - U * .5) + 'px', top: (PAD + DY(y) * U - U * .5) + 'px', width: U + 'px', height: U + 'px'});
     t.onclick = () => click(x, y); b.appendChild(t);
   }
 }
-function pos(x, y, d) { return {left: (PAD + x * U - d / 2) + 'px', top: (PAD + y * U - d / 2) + 'px'}; }
+let FLIP = false;   // 己方永遠在下面：執黑時整個盤面轉 180 度，只用顏色區分
+const DX = x => FLIP ? 8 - x : x, DY = y => FLIP ? 9 - y : y;
+function pos(x, y, d) { return {left: (PAD + DX(x) * U - d / 2) + 'px', top: (PAD + DY(y) * U - d / 2) + 'px'}; }
 
 // ---------- 繪製 ----------
 function render() {
@@ -1419,7 +1421,7 @@ function info(p) {
 // ---------- 特效 ----------
 let FXON = true; try { FXON = localStorage.getItem('dabanFx') !== '0'; } catch (e) {} $('fxOn').checked = FXON;
 $('fxOn').onchange = () => { FXON = $('fxOn').checked; try { localStorage.setItem('dabanFx', FXON ? '1' : '0'); } catch (e) {} };
-const CX = x => PAD + x * U, CY = y => PAD + y * U;
+const CX = x => PAD + DX(x) * U, CY = y => PAD + DY(y) * U;
 function fxEl(cls, x, y, css, ttl) { const e = document.createElement('div'); e.className = 'fx ' + cls; Object.assign(e.style, {left: CX(x) + 'px', top: CY(y) + 'px'}, css || {}); $('board').appendChild(e); setTimeout(() => e.remove(), ttl || 1000); return e; }
 const fxRing = (x, y, c, s) => fxEl('ring', x, y, {'--c': c, '--s': (s || U * 2.4) + 'px'}, 800);
 const fxText = (x, y, t, c) => fxEl('txt', x, y, {'--c': c || '#ffd54a'}, 1200).textContent = t;
