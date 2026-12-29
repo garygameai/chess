@@ -116,6 +116,21 @@ a.home{color:#fff;text-decoration:none;display:block;text-align:center}
     <div class="panel"><h3>戰報（座標 x,y）</h3><div id="log"></div><button class="b-can" id="btnCopy" style="margin-top:8px;width:100%">複製戰報</button></div>
   </div>
 </div>
+<div id="netBar" style="display:none;margin:6px auto;gap:8px;flex-wrap:wrap;align-items:center;justify-content:center;font-size:14px">
+  <span id="netInfo"></span>
+  <button class="b-can" id="netResign">投降</button>
+  <button class="b-lim" id="netClaim" style="display:none">宣告我獲勝（對手超時／離線）</button>
+</div>
+<div class="overlay" id="netLobby"><div class="box" style="min-width:min(340px,92vw)">
+  <h2>線上對戰</h2>
+  <p id="netMsg" style="min-height:40px">連線中…</p>
+  <div style="display:flex;flex-direction:column;gap:8px">
+    <button class="b-new" id="netRandom" disabled>隨機配對</button>
+    <button class="b-new" id="netCreate" disabled>建立房間</button>
+    <div style="display:flex;gap:6px"><input id="netCode" maxlength="4" inputmode="numeric" placeholder="房間碼" style="flex:1;padding:8px;border-radius:8px;border:1px solid #555;background:#0d0f13;color:#fff;font-size:1rem;text-align:center"><button class="b-new" id="netJoin" disabled>加入</button></div>
+    <button class="b-can" id="netBack">← 返回</button>
+  </div>
+</div></div>
 <div class="overlay" id="ov"><div class="box"><h2 id="ovT"></h2><p id="ovM"></p><button class="b-new" id="ovNew">再來一局</button></div></div>
 <div class="toast" id="toast"></div>
 <script>
@@ -636,6 +651,153 @@ a.home{color:#fff;text-decoration:none;display:block;text-align:center}
   const api = {choose, LEVELS, evalRed, cloneGame, genAll, applyAct, search, qsearch, setDeadline: ms => { deadline = Date.now() + ms; }};
   if (typeof module !== 'undefined') module.exports = api; else root.XAI = api;
 })(typeof self !== 'undefined' ? self : this);
+
+</script>
+<script type="module">
+// 大盤線上對戰：兩邊各自跑同一份規則，只傳「已完成的動作」；選取、瞄準都不會傳給對手。
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+import {getAuth, signInAnonymously, setPersistence, browserSessionPersistence} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import {getDatabase, ref, get, set, onValue, runTransaction, onDisconnect, remove} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
+const NET = window.DabanNet, $ = id => document.getElementById(id);
+const qp = new URLSearchParams(location.search);
+if (qp.get('m') === 'online' && NET) {
+  const app = initializeApp({
+    apiKey: "AIzaSyB2TPYPv81_GVkThg_yAeExn7yGE2k8Y8w",
+    authDomain: "chess-gary.firebaseapp.com",
+    databaseURL: "https://chess-gary-default-rtdb.asia-southeast1.firebasedatabase.app",
+    projectId: "chess-gary", appId: "1:490333530590:web:90d9da2dd06eb8af30d54f"});
+  const auth = getAuth(app), db = getDatabase(app);
+  let me = null, code = null, role = null, G = {}, sendN = 0, nextIn = 1, started = false, pumping = false, unsubRoom = null, waitTimer = null, unsubMatch = null, offSince = null;
+  let rmMine = false, rmTheirs = false, stopped = false;
+  const mk = r => r + 'm', oppRole = () => role === 'a' ? 'b' : 'a';
+  const W = (path, v) => set(ref(db, 'mp/' + code + '/' + path), v);
+  const theirs = () => G[mk(oppRole())] || {};
+  const msg = t => { $('netMsg').textContent = t; };
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const COL = {r: '紅', b: '黑'};
+  const colorOf = () => (NET.gameNo % 2 === 0) === (role === 'a') ? 'r' : 'b';   // 第 0 局 a 執紅，之後每局交換
+  const WQ = 'lobby/waiting/daban', STALE = 45000;
+  $('selMode').value = 'pvp';
+  $('netLobby').classList.add('show');
+  for (const id of ['selMode', 'selLv', 'btnNew']) { const e = $(id); if (e) e.style.display = 'none'; }
+  $('netBack').onclick = () => { if (parent !== window) parent.postMessage('closeDaban', '*'); else location.href = 'chess.html'; };
+
+  function send(ev) { sendN++; W(mk(role) + '/e' + sendN, JSON.stringify(ev)).catch(e => msg('傳送失敗：' + (e.code || e.message))); }
+  NET.send = send;
+  NET.timeout = () => { if (NET.over()) return; send({t: 't'}); NET.finish(oppC(), '你超過 45 秒沒有下棋，時間到，判負'); };
+  NET.over = () => !!window.DabanNet.getOver?.();
+  const oppC = () => NET.myColor === 'r' ? 'b' : 'r';
+  NET.rematch = () => { if (rmMine) return; rmMine = true; send({t: 'n'}); $('ovNew').textContent = '等待對手同意…'; $('ovNew').disabled = true; rmCheck(); };
+  function rmCheck() { if (rmMine && rmTheirs) { rmMine = rmTheirs = false; $('ovNew').textContent = '再來一局'; $('ovNew').disabled = false; $('ov').classList.remove('show'); begin(NET.gameNo + 1); } }
+
+  setPersistence(auth, browserSessionPersistence).catch(() => {}).then(() => signInAnonymously(auth)).then(c => {
+    me = c.user.uid; msg('已連線，可以隨機配對或建立／加入房間');
+    for (const id of ['netRandom', 'netCreate', 'netJoin']) $(id).disabled = false;
+    const r = qp.get('room'); if (/^\d{4}$/.test(r || '')) { $('netCode').value = r; $('netJoin').click(); }
+  }).catch(e => msg('連線失敗：' + (e.code || e.message)));
+
+  const lock = on => { for (const id of ['netRandom', 'netCreate', 'netJoin']) $(id).disabled = on; };
+  $('netCreate').onclick = async () => {
+    lock(true);
+    for (let i = 0; i < 5; i++) {
+      code = String(Math.floor(Math.random() * 9000) + 1000);
+      try { await set(ref(db, 'mp/' + code + '/a'), me); role = 'a'; await W('am/mode', 'daban'); enter(); return; } catch (e) { if (i === 4) { msg('建立失敗：' + (e.code || e.message)); lock(false); } }
+    }
+  };
+  $('netJoin').onclick = async () => {
+    const c = $('netCode').value.trim(); if (!/^\d{4}$/.test(c)) { msg('房間碼是 4 位數字'); return; }
+    try {
+      const s = await get(ref(db, 'mp/' + c));
+      if (!s.exists()) { msg('找不到房間'); return; }
+      const g = s.val(); code = c;
+      if ((g.am || {}).mode !== 'daban') { msg('這不是大盤的房間'); return; }
+      if (g.a === me && !g.b) { msg('這是你自己建立的房間。請用另一個瀏覽器（或無痕視窗）加入。'); return; }
+      if (g.a === me) role = 'a'; else if (g.b === me) role = 'b';
+      else if (g.b) { msg('房間已滿'); return; }
+      else { await set(ref(db, 'mp/' + c + '/b'), me); role = 'b'; }
+      lock(true); enter();
+    } catch (e) { msg('加入失敗：' + (e.code || e.message)); }
+  };
+  function stopWaiting() { if (waitTimer) { clearInterval(waitTimer); waitTimer = null; } if (unsubMatch) { unsubMatch(); unsubMatch = null; } }
+  async function leaveQueue() { stopWaiting(); try { onDisconnect(ref(db, WQ)).cancel(); } catch (e) {} try { await runTransaction(ref(db, WQ), cur => (cur && cur.uid === me) ? null : cur); } catch (e) {} }
+  $('netRandom').onclick = async () => {
+    const btn = $('netRandom');
+    if (waitTimer) { await leaveQueue(); btn.textContent = '隨機配對'; $('netCreate').disabled = false; $('netJoin').disabled = false; msg('已取消配對'); return; }
+    $('netCreate').disabled = true; $('netJoin').disabled = true; btn.disabled = true;
+    try {
+      let opp = null; const wref = ref(db, WQ);
+      await runTransaction(wref, cur => { opp = null; if (cur && typeof cur.uid === 'string' && cur.uid !== me && Date.now() - (cur.t || 0) < STALE) { opp = cur.uid; return null; } return {uid: me, t: Date.now()}; });
+      if (opp) {
+        for (let i = 0; i < 5; i++) {
+          code = String(Math.floor(Math.random() * 9000) + 1000);
+          try { await set(ref(db, 'mp/' + code + '/a'), me); role = 'a'; await W('am/mode', 'daban'); await set(ref(db, 'matches/' + opp), code); btn.disabled = false; enter(); return; } catch (e) { if (i === 4) throw e; }
+        }
+      }
+      btn.disabled = false; btn.textContent = '取消配對'; msg('配對中…等另一位玩家按「隨機配對」（不用關掉這頁）');
+      onDisconnect(wref).remove();
+      waitTimer = setInterval(() => runTransaction(wref, cur => (cur && cur.uid === me) ? {uid: me, t: Date.now()} : undefined).catch(() => {}), 15000);
+      unsubMatch = onValue(ref(db, 'matches/' + me), async snap => {
+        const c = snap.val(); if (typeof c !== 'string' || !/^\d{4}$/.test(c)) return;
+        stopWaiting(); try { onDisconnect(wref).cancel(); } catch (e) {}
+        try { await remove(ref(db, 'matches/' + me)); } catch (e) {}
+        try {
+          const s = await get(ref(db, 'mp/' + c));
+          if (!s.exists() || s.val().b) { msg('配對失敗，請再按一次'); btn.textContent = '隨機配對'; btn.disabled = false; $('netCreate').disabled = false; $('netJoin').disabled = false; return; }
+          code = c; await set(ref(db, 'mp/' + c + '/b'), me); role = 'b'; btn.disabled = false; enter();
+        } catch (e) { msg('配對失敗：' + (e.code || e.message)); }
+      });
+    } catch (e) { msg('配對失敗：' + (e.code || e.message)); btn.disabled = false; $('netCreate').disabled = false; $('netJoin').disabled = false; }
+  };
+
+  function enter() {
+    msg(role === 'a' ? '房間碼：' + code + '　（把房間碼告訴朋友）等待對手加入…' : '已加入房間 ' + code + '，準備中…');
+    unsubRoom = onValue(ref(db, 'mp/' + code), s => { G = s.val() || {}; if (G.b && !started) { started = true; begin(0); } pump(); bar(); });
+    const pr = ref(db, 'mp/' + code + '/pres/' + role);
+    set(pr, true).catch(() => {}); try { onDisconnect(pr).set(false); } catch (e) {}
+    try { onValue(ref(db, '.info/connected'), s => { if (s.val() === true) { set(pr, true).catch(() => {}); try { onDisconnect(pr).set(false); } catch (e) {} } }); } catch (e) {}
+    setInterval(bar, 1000);
+  }
+  function begin(n) {
+    NET.on = true; NET.gameNo = n; NET.myColor = colorOf(); NET.started = true; NET.lastAct = Date.now();
+    $('netLobby').classList.remove('show'); $('netBar').style.display = 'flex';
+    NET.newGame();
+    document.getElementById('log').insertAdjacentHTML('afterbegin', '');
+    bar();
+  }
+  const idle = () => !NET.applying;
+  async function pump() {
+    if (pumping) return; pumping = true;
+    try {
+      for (;;) {
+        const raw = theirs()['e' + nextIn]; if (!raw) break;
+        let ev; try { ev = JSON.parse(raw); } catch (e) { ev = null; }
+        while (!idle()) await sleep(25);
+        NET.lastAct = Date.now();
+        if (!ev || typeof ev.t !== 'string') { nextIn++; continue; }
+        if (ev.t === 'n') { rmTheirs = true; rmCheck(); }
+        else if (ev.t === 'r') NET.finish(NET.myColor, '對手投降了');
+        else if (ev.t === 't') NET.finish(NET.myColor, '對手超過 45 秒沒有下棋，時間到，你獲勝');
+        else if (['a', 'l', 'e'].includes(ev.t)) {
+          if (NET.mine()) { /* 還沒輪到對手 */ await sleep(50); continue; }
+          if (!NET.applyRemote(ev)) { NET.finish(NET.myColor, '⚠ 雙方盤面不一致或對手送出不合法的動作，本局中止'); }
+        }
+        nextIn++; await sleep(0);
+      }
+    } finally { pumping = false; }
+  }
+  function bar() {
+    if (!NET.on) return;
+    const on = (G.pres || {})[oppRole()] !== false;
+    if (!on) { if (!offSince) offSince = Date.now(); } else offSince = null;
+    const off = offSince ? Math.round((Date.now() - offSince) / 1000) : 0, over = NET.over();
+    $('netInfo').textContent = '房間 ' + code + '　你是 ' + COL[NET.myColor] + '方　對手：' + (on ? '在線' : '離線 ' + off + ' 秒');
+    const idle2 = Math.round((Date.now() - (NET.lastAct || Date.now())) / 1000), mineTurn = NET.mine();
+    $('netClaim').style.display = (!over && !mineTurn && ((!on && off >= 20) || idle2 >= 120 || NET.oppLate)) ? '' : 'none';
+    $('netResign').style.display = over ? 'none' : '';
+  }
+  $('netResign').onclick = () => { if (NET.over() || !confirm('確定要投降嗎？')) return; send({t: 'r'}); NET.finish(oppC(), '你投降了'); };
+  $('netClaim').onclick = () => NET.finish(NET.myColor, (offSince ? '對手已離線' : '對手超時') + '，你獲勝');
+}
 
 </script>
 <script type="text/plain" id="engSrc">
@@ -1163,6 +1325,14 @@ a.home{color:#fff;text-decoration:none;display:block;text-align:center}
 const X = XQ, $ = id => document.getElementById(id);
 let game, sel = null, mode = 'move', acts = [], pcEls = new Map(), U = 50, PAD = 36, lastMove = null;
 const COLN = {r: '紅', b: '黑'};
+const NET = window.DabanNet = { on: false, started: false, myColor: null, applying: false, send() {}, hash() { return ''; }, timeout() {}, oppLate: false };
+NET.hash = () => { const st = game.st; let s = st.turn + st.ply + ':' + st.delayed.length + ':'; for (let y = 0; y < 10; y++) for (let x = 0; x < 9; x++) { const p = st.b[y][x]; s += p ? p.c + p.t + (p.talent | 0) + (p.limit | 0) + (p.stun | 0) + (p.shield | 0) + ',' : '.'; } let h = 7; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0; return h.toString(16); };
+NET.mine = () => !NET.on || (NET.started && game.st.turn === NET.myColor);
+NET.dbg = () => ({ game, click, get sel() { return sel; }, get acts() { return acts; }, X });
+NET.getOver = () => !!game.st.over;
+NET.finish = (winner, msg) => { const st = game.st; if (st.over) return; st.over = { winner, msg }; addLog('★ ' + msg); sel = null; acts = []; render(); };
+NET.newGame = () => { $('selMode').value = 'pvp'; newGame(); };
+NET.resetUi = () => { sel = null; acts = []; mode = 'move'; render(); };
 const SKILL = {
   G: {n: '一般：九宮內走一步；可與對方帥將對臉，對臉時可直接吃對方（飛將）。', u: '號令：己方周圍九宮格內的每顆棋子（含自己）各可再走一步，之後自動結束回合。被將軍時也能用，讓部下來保護帥。', ln: '一般走法，或「附身」：與任一己方棋子換位。極限期間無敵，攻擊他的敵人反被殺。結束時回宮殿中心，下一步無敵。', lu: '極限威能持續回合 +1（不耗步數）。'},
   A: {n: '一般：斜走一格（可走出九宮）。', u: '上下左右跳兩格（可越過棋子），吃掉落點敵人。', ln: '二選一：①斜線滑行任意格（不能越子）；②斜走一格並殺掉正方形另外兩個角的敵人。吃到敵人可再加一步（不疊加）。', lu: '大招跳兩格後，再殺掉落點四個斜角的敵人；吃到敵人可再加一步（不疊加）。'},
@@ -1227,7 +1397,7 @@ function render() {
   const chk = !st.over && X.inCheck(st, st.turn);
   const bn = $('banner'); bn.className = st.turn; bn.innerHTML = st.over ? '對局結束' : `▶ 輪到 ${COLN[st.turn]}方${game.sess ? '（連續行動中）' : ''}${chk ? '<span class="chk">將軍！</span>' : ''}${thinking ? '<span class="think">電腦思考中…</span>' : ''}`;
   const p = sel ? st.b[sel[1]][sel[0]] : null;
-  const canAct = !st.over && !isAITurn();
+  const canAct = !st.over && !isAITurn() && NET.mine();
   $('btnUlt').disabled = !(canAct && p && p.c === st.turn && p.stun === 0 && X.legalActions(game, sel[0], sel[1], 'ult').length > 0);
   $('btnUlt').classList.toggle('on', mode === 'ult');
   $('btnLim').disabled = !(canAct && p && !game.sess && p.c === st.turn && p.stun === 0 && p.limit === 0 && p.talent >= X.limitCost(p));
@@ -1296,6 +1466,15 @@ window._MT = MT;
 function mtTick() {
   const el = $('moveTimer'); if (!el || !game) return;
   const st = game.st;
+  if (NET.on) {
+    if (st.over || !NET.started) { el.textContent = ''; MT.key = ''; NET.oppLate = false; return; }
+    const key = NET.gameNo + ':' + st.ply + ':' + st.turn; if (key !== MT.key) { MT.key = key; MT.t0 = Date.now(); }
+    const left = Math.ceil((MT.t0 + MOVE_LIMIT * 1000 - Date.now()) / 1000), mine = st.turn === NET.myColor;
+    el.textContent = (mine ? '⏱ 你還有 ' : '⏱ 對手還有 ') + Math.max(0, left) + ' 秒'; el.style.color = left <= 10 ? '#ff5a4d' : left <= 20 ? '#ffd54a' : '';
+    NET.oppLate = !mine && left <= -15;
+    if (left <= 0 && mine) { MT.key = ''; NET.timeout(); }
+    return;
+  }
   if (!aiColor() || st.over) { el.textContent = ''; MT.key = ''; return; }
   if (isAITurn()) { el.textContent = '電腦思考中…不計時'; el.style.color = ''; MT.key = ''; return; }
   const key = game.id + ':' + st.ply + ':' + st.turn; if (!game.id) game.id = Math.random();
@@ -1343,6 +1522,7 @@ function doAct(a) {
   const st = game.st, p = st.b[a.fy][a.fx], me = p.c, before = snapshotEnemy(st, me), hadSess = !!game.sess;
   const talentBefore = p.talent;
   const r = X.perform(game, a);
+  if (NET.on && !NET.applying) NET.send({ t: 'a', k: a.kind, fx: a.fx, fy: a.fy, key: X.actKey(a), h: NET.hash() });
   const after = new Set(); for (let y = 0; y < 10; y++) for (let x = 0; x < 9; x++) { const q = st.b[y][x]; if (q) after.add(q.id); }
   const dead = [], deadPos = []; for (const [id, [q, qx, qy]] of before) if (!after.has(id)) { dead.push(`${COLN[q.c]}${X.sym(q)}`); deadPos.push([qx, qy, qx === a.tx && qy === a.ty]); }
   let line = `${COLN[me]}${X.sym(p)} (${a.fx},${a.fy})` + (a.kind === 'ult' ? ` 大招` : '') + ((a.tx !== a.fx || a.ty !== a.fy) ? `→(${a.tx},${a.ty})` : '');
@@ -1362,6 +1542,7 @@ function doAct(a) {
 }
 function click(x, y) {
   const st = game.st; if (st.over || isAITurn()) return;
+  if (NET.on && !NET.mine()) return;
   const a = acts.find(t => t.tx === x && t.ty === y); if (a && sel) { doAct(a); return; }
   const p = st.b[y][x];
   if (p && p.c === st.turn) {
@@ -1372,11 +1553,23 @@ function click(x, y) {
   if (!game.sess) { sel = null; acts = []; mode = 'move'; } render();
 }
 $('btnUlt').onclick = () => { if (!sel) return; mode = mode === 'ult' ? 'move' : 'ult'; acts = X.legalActions(game, sel[0], sel[1], mode); if (mode === 'ult' && !acts.length) { mode = 'move'; acts = X.legalActions(game, sel[0], sel[1], 'move'); toast('這顆棋現在沒有可用的大招目標'); } render(); };
-$('btnLim').onclick = () => { if (!sel) return; const p = game.st.b[sel[1]][sel[0]]; if (X.activateLimit(game, sel[0], sel[1])) { addLog(`${COLN[p.c]}${X.sym(p)} (${sel[0]},${sel[1]}) 進入極限威能！持續自己 ${X.limitTurns(p)} 回合`); select(sel[0], sel[1]); render(); limitFx(sel[0], sel[1]); } };
-$('btnEnd').onclick = () => { if (!game.sess) return; X.endTurn(game); if (game.msgs && game.msgs.length) { game.msgs.forEach(m => addLog('　' + m)); game.msgs = []; } sel = null; acts = []; mode = 'move'; if (game.st.over) addLog('★ ' + game.st.over.msg); render(); };
+function doLimit(x, y) { const p = game.st.b[y][x]; if (X.activateLimit(game, x, y)) { addLog(`${COLN[p.c]}${X.sym(p)} (${x},${y}) 進入極限威能！持續自己 ${X.limitTurns(p)} 回合`); if (NET.on && !NET.applying) NET.send({ t: 'l', x, y, h: NET.hash() }); select(x, y); render(); limitFx(x, y); return true; } return false; }
+$('btnLim').onclick = () => { if (!sel || (NET.on && !NET.mine())) return; doLimit(sel[0], sel[1]); };
+function doEnd() { if (!game.sess) return; X.endTurn(game); if (NET.on && !NET.applying) NET.send({ t: 'e', h: NET.hash() }); if (game.msgs && game.msgs.length) { game.msgs.forEach(m => addLog('　' + m)); game.msgs = []; } sel = null; acts = []; mode = 'move'; if (game.st.over) addLog('★ ' + game.st.over.msg); render(); }
+$('btnEnd').onclick = () => { if (NET.on && !NET.mine()) return; doEnd(); };
+NET.applyRemote = ev => {
+  NET.applying = true; let ok = true;
+  try {
+    if (ev.t === 'a') { const m = X.legalActions(game, ev.fx, ev.fy, ev.k === 'ult' ? 'ult' : 'move').find(q => X.actKey(q) === ev.key); if (m) doAct(m); else ok = false; }
+    else if (ev.t === 'l') ok = doLimit(ev.x, ev.y);
+    else if (ev.t === 'e') { if (game.sess) doEnd(); else ok = false; }
+  } finally { NET.applying = false; sel = null; acts = []; mode = 'move'; render(); }
+  if (ok && ev.h && ev.h !== NET.hash()) ok = false;
+  return ok;
+};
 $('btnCan').onclick = () => { if (game.sess) return; sel = null; acts = []; mode = 'move'; render(); };
-$('btnNew').onclick = () => { if (confirm('確定要開新遊戲嗎？')) newGame(); };
-$('ovNew').onclick = newGame;
+$('btnNew').onclick = () => { if (NET.on) return; if (confirm('確定要開新遊戲嗎？')) newGame(); };
+$('ovNew').onclick = () => { if (NET.on) NET.rematch(); else newGame(); };
 $('btnCopy').onclick = async () => { const t = [...$('log').children].map(d => d.textContent).join('\n'); try { await navigator.clipboard.writeText(t); toast('已複製戰報'); } catch (e) { toast('複製失敗'); } };
 window.addEventListener('resize', () => { layout(); render(); });
 window.__game = () => game; window.__X = X;

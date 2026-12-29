@@ -281,6 +281,7 @@
     <div class="menu">
       <button class="btn btn-primary" data-dm="pvp">雙人同機</button>
       <button class="btn btn-primary" id="dAI">對戰電腦</button>
+      <button class="btn btn-gold" id="dOnline">線上對戰（隨機配對／房間碼）</button>
       <div class="lvls" id="dPick" style="display:none">
         <button class="btn btn-secondary" data-dl="1">簡單</button><button class="btn btn-secondary" data-dl="2">普通</button>
         <button class="btn btn-secondary" data-dl="3">困難</button><button class="btn btn-secondary" data-dl="4">最難</button>
@@ -298,6 +299,7 @@
     $('dAI').onclick=function(){$('dPick').style.display='grid'};
     function go(m,l){$('dabanFrame').src='daban.html?m='+m+'&lv='+l;$('dabanPlay').style.display='block';}
     document.querySelector('[data-dm="pvp"]').onclick=function(){go('pvp','4')};
+    $('dOnline').onclick=function(){go('online','4')};
     document.querySelectorAll('[data-dl]').forEach(function(b){b.onclick=function(){go(Math.random()<.5?'red':'black',b.dataset.dl)}});
     addEventListener('message',function(e){if(e.data==='closeDaban'){$('dabanPlay').style.display='none';$('dabanFrame').src='about:blank';}});
   })();
