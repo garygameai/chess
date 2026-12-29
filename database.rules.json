@@ -4,9 +4,11 @@
     ".write": false,
     "lobby": {
       "waiting": {
-        ".read": "auth != null",
-        ".write": "auth != null",
-        ".validate": "newData.hasChildren(['uid','t']) && newData.child('uid').val() === auth.uid"
+        "$m": {
+          ".read": "auth != null",
+          ".write": "auth != null && $m.matches(/^(normal|water|guard|fog|daban)$/)",
+          ".validate": "newData.hasChildren(['uid','t']) && newData.child('uid').val() === auth.uid"
+        }
       }
     },
     "matches": {

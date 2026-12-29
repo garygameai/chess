@@ -611,7 +611,7 @@ function showCaptured() {
 // 兵攻擊時，極限威能中的將免疫
 // ---- 迷霧模式 ----
 const aiMem = { red:new Map(), black:new Map() };    // 電腦的記憶（紅、黑各一份）：敵方棋子 → 上次看到時的位置與狀態副本
-const fogOn = () => gameMode === 'fog' && vsAI && !!playerColor && firstFlipDone;
+const fogOn = () => gameMode === 'fog' && (vsAI || ON.active) && !!playerColor && firstFlipDone;
 let visFreeze = null;   // 迷霧：對手暗吃我方暗棋的翻牌動畫期間，視野凍結在翻開之前（否則被翻開的我方棋會讓暗區的敵人現形）
 function visionSet(side) {
   if (visFreeze && side === playerColor) return visFreeze;
@@ -665,8 +665,9 @@ function darkZone(side, r, c) {
   return v.size > 0 && !v.has(r*COLS+c);
 }
 function fogView(fn) {
-  if (!fogOn() || current !== playerColor) return fn();   // 電腦自己的回合不套用玩家視野（否則電腦的棋會被藏起來而當掉）
-  const undo = fogHide(playerColor, null, true);
+  if (!fogOn()) return fn();
+  if (!ON.active && current !== playerColor) return fn();   // 電腦自己的回合不套用玩家視野（否則電腦的棋會被藏起來而當掉）
+  const undo = fogHide(ON.active ? current : playerColor, null, true);   // 線上：永遠用「正在行動那一方」的視野，雙方重播同一個點擊才會得到同樣的結果
   try { return fn(); } finally { undo(); }
 }
 // 實際執行前，用真實盤面重新確認這個動作有效；若路上有看不見的敵人，就變成「撞到看不見的敵人」
@@ -1277,7 +1278,7 @@ function render() {
   const fogV = fogOn() ? visionSet(playerColor) : null, fogHiddenIds = [];
   const aimHide = ON.active && ON.hideAim();   // 線上：對手看不到我選了哪顆、想走哪裡
   const pm = ((fogV && current !== playerColor) || aimHide) ? [] : possibleMoves;
-  const showPath = lastPath && (vsAI ? lastPath.color !== playerColor : true) && (!fogV || lastPath.cells.some(q => fogV.has(q[0]*COLS+q[1])));
+  const showPath = lastPath && ((vsAI || (ON.active && fogV)) ? lastPath.color !== playerColor : true) && (!fogV || lastPath.cells.some(q => fogV.has(q[0]*COLS+q[1])));
   for (let r=0; r<ROWS; r++) for (let c=0; c<COLS; c++) {
     const cell = mk('div', 'cell' + ((r+c)%2 ? ' alt' : '') + (isWater(r,c) ? ' water' : '') + (fogV && !fogV.has(r*COLS+c) ? ' fog' : ''));
     let p = board[r][c];
@@ -1597,7 +1598,7 @@ function flipPiece(r, c) {
       playerColor = aiFirstFlip ? opp(p.color) : p.color;
       addLog(aiFirstFlip ? `對手翻到 ${sideName(p.color)} 方，你執 ${sideName(playerColor)} 方` : `你獲得 ${sideName(p.color)} 方`);
     }
-    else addLog(`先手獲得 ${sideName(p.color)} 方`);
+    else { if (ON.active && gameMode === 'fog') playerColor = ON.role === ON.firstFlipper ? p.color : opp(p.color); addLog(`先手獲得 ${sideName(p.color)} 方`); }
   }
   return true;
 }
@@ -1832,7 +1833,7 @@ function endTurn() {
   }
   passes = 0;
   render();
-  if (!sim && fogOn() && vsAI && current === playerColor) turnSweep();
+  if (!sim && fogOn() && (vsAI || ON.active) && current === playerColor && !ON.remote) turnSweep();
   if (vsAI && current !== playerColor) {
     setStatus('AI 思考中…');
     setTimeout(aiStep, aiDelay);
@@ -2919,7 +2920,7 @@ function aiStep() {
     start(true);
   }));
   $('mRules').addEventListener('click', () => $('helpModal').classList.add('show'));
-  $('mOnline').addEventListener('click', () => { const n = $('onlineNote'); n.style.display = n.style.display === 'none' ? '' : 'none'; const rb = $('olRandom'); if (rb) rb.style.display = gameMode === 'normal' ? '' : 'none'; });
+  $('mOnline').addEventListener('click', () => { const n = $('onlineNote'); n.style.display = n.style.display === 'none' ? '' : 'none'; const rb = $('olRandom'); if (rb) rb.style.display = ['normal','water','guard','fog'].includes(gameMode) ? '' : 'none'; });
   $('mBack').addEventListener('click', () => show('home'));
   $('btnBack').addEventListener('click', () => { gameId++; busy = false; sess = null; { const bn = $('banner'); bn.getAnimations().forEach(x => x.cancel()); bn.className = 'banner'; bn.innerHTML = ''; } show('mode'); });
   $('btnNew').addEventListener('click', applyModeText);
@@ -2930,8 +2931,8 @@ newGame(false);
 </script>
 
 
-<script src="mpcrypto.js?v=7"></script>
-<script type="module" src="online.js?v=7"></script>
+<script src="mpcrypto.js?v=8"></script>
+<script type="module" src="online.js?v=8"></script>
 
 
 </body></html>

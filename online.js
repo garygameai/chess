@@ -11,7 +11,7 @@ const app = initializeApp({
 const auth = getAuth(app), db = getDatabase(app);
 const $ = id => document.getElementById(id);
 const ORDER = ['general','advisor','elephant','chariot','horse','cannon','soldier'];
-const OKMODES = ['normal', 'water', 'guard'];
+const OKMODES = ['normal', 'water', 'guard', 'fog'];
 
 let me = null, code = null, role = null, G = {}, M = null, P = null, N = 32;
 const sent = {}, waiters = [];
@@ -83,7 +83,12 @@ function prepare(fn, then) {
 }
 function installWrappers() {
   const _ex = executeAction, _df = doFlip, _fg = finishGame, _et = endTurn;
-  globalThis.executeAction = (a, u, rv) => { if (!ON.active || rv) return _ex(a, u, rv); prepare(() => a.run(), () => _ex(a, u, rv)); };
+  globalThis.executeAction = (a, u, rv) => {
+    if (!ON.active || rv) return _ex(a, u, rv);
+    let probe = a;   // 迷霧：真正執行的是「用真實盤面重新確認後」的動作，要用它來預先換鑰匙
+    if (typeof fogOn === 'function' && fogOn() && !a.bump && a.type !== 'dark') { try { probe = fogResolve(a, u); } catch (e) { probe = a; } }
+    prepare(() => { if (!probe.bump) probe.run(); }, () => _ex(a, u, rv));
+  };
   globalThis.doFlip = (r, c) => {
     if (!ON.active) return _df(r, c);
     prepare(() => reveal(r, c), () => {
@@ -200,23 +205,25 @@ $('olJoin').onclick = async () => {
     begin();
   } catch (e) { olMsg('加入失敗：' + (e.code || e.message)); }
 };
-// ---------- 隨機配對（只限一般大招版）----------
-let waitTimer = null, unsubMatch = null;
+// ---------- 隨機配對（每個模式各自一條佇列）----------
+let waitTimer = null, unsubMatch = null, qMode = 'normal';
+const wref0 = () => ref(db, 'lobby/waiting/' + qMode);
 const STALE = 45000;
 function stopWaiting() { if (waitTimer) { clearInterval(waitTimer); waitTimer = null; } if (unsubMatch) { unsubMatch(); unsubMatch = null; } }
 async function leaveQueue() {
   stopWaiting();
-  try { onDisconnect(ref(db, 'lobby/waiting')).cancel(); } catch (e) {}
-  try { await runTransaction(ref(db, 'lobby/waiting'), cur => (cur && cur.uid === me) ? null : cur); } catch (e) {}
+  try { onDisconnect(wref0()).cancel(); } catch (e) {}
+  try { await runTransaction(wref0(), cur => (cur && cur.uid === me) ? null : cur); } catch (e) {}
 }
 $('olRandom').onclick = async () => {
   const btn = $('olRandom');
   if (waitTimer) { await leaveQueue(); btn.textContent = '隨機配對'; $('olCreate').disabled = false; $('olJoin').disabled = false; olMsg('已取消配對'); return; }
-  if (gameMode !== 'normal') { olMsg('隨機配對目前只開放一般大招版'); return; }
+  if (!OKMODES.includes(gameMode)) { olMsg('這個模式還不支援隨機配對'); return; }
+  qMode = gameMode;
   $('olCreate').disabled = true; $('olJoin').disabled = true; btn.disabled = true;
   try {
     let opp = null;
-    const wref = ref(db, 'lobby/waiting');
+    const wref = wref0();
     await runTransaction(wref, cur => {
       opp = null;
       if (cur && typeof cur.uid === 'string' && cur.uid !== me && Date.now() - (cur.t || 0) < STALE) { opp = cur.uid; return null; }
@@ -225,7 +232,7 @@ $('olRandom').onclick = async () => {
     if (opp) {                                   // 我配到別人：我開房，通知對方來加入
       for (let i = 0; i < 5; i++) {
         code = String(Math.floor(Math.random() * 9000) + 1000);
-        try { await set(ref(db, 'mp/' + code + '/a'), me); role = 'a'; await W('am/mode', 'normal'); await set(ref(db, 'matches/' + opp), code); btn.disabled = false; begin(); return; } catch (e) { if (i === 4) throw e; }
+        try { await set(ref(db, 'mp/' + code + '/a'), me); role = 'a'; await W('am/mode', qMode); await set(ref(db, 'matches/' + opp), code); btn.disabled = false; begin(); return; } catch (e) { if (i === 4) throw e; }
       }
     }
     btn.disabled = false; btn.textContent = '取消配對';
@@ -301,7 +308,7 @@ function startGame(mode) {
   for (const id of ['btnNew', 'btnVsAI', 'btn2P']) { const e = $(id); if (e) e.style.display = 'none'; }
   const bb = $('btnBack'); if (bb) bb.replaceWith(Object.assign(bb.cloneNode(true), {onclick: () => location.reload()}));
   makeBar(); bar();
-  addLog('線上對戰開始（版本 v7）：你是玩家 ' + role.toUpperCase() + '，房間 ' + code);
+  addLog('線上對戰開始（版本 v8）：你是玩家 ' + role.toUpperCase() + '，房間 ' + code);
   setStatus(ON.role === ON.firstFlipper ? '你先翻棋：翻一子決定你的顏色' : '等對手先翻棋…');
   updateTurnBanner();
   pump();
