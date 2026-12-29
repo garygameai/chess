@@ -612,7 +612,9 @@ function showCaptured() {
 // ---- 迷霧模式 ----
 const aiMem = { red:new Map(), black:new Map() };    // 電腦的記憶（紅、黑各一份）：敵方棋子 → 上次看到時的位置與狀態副本
 const fogOn = () => gameMode === 'fog' && vsAI && !!playerColor && firstFlipDone;
+let visFreeze = null;   // 迷霧：對手暗吃我方暗棋的翻牌動畫期間，視野凍結在翻開之前（否則被翻開的我方棋會讓暗區的敵人現形）
 function visionSet(side) {
+  if (visFreeze && side === playerColor) return visFreeze;
   const set = new Set();
   for (let r=0; r<ROWS; r++) for (let c=0; c<COLS; c++) {
     const p = board[r][c];
@@ -1171,7 +1173,7 @@ function createPieces() {
   }
   return list;
 }
-function newGame(ai = false) {
+function newGame(ai = false) { visFreeze = null;
   gameId++; busy = false;
   setupGeometry();
   { const bn = $('banner'); if (bn) { bn.getAnimations().forEach(x => x.cancel()); bn.className = 'banner'; bn.innerHTML = ''; } }
@@ -1289,7 +1291,7 @@ function render() {
       parts.set(p.id, b);
       if (p.stunned > 0 && p.faceUp) cell.classList.add('stun-mark');
     }
-    if (!aimHide && selected && selected.r===r && selected.c===c) cell.classList.add('selected');
+    if (!aimHide && selected && selected.r===r && selected.c===c && !(fogV && current !== playerColor && !fogV.has(r*COLS+c))) cell.classList.add('selected');
     const mv = pm.find(m => m.r===r && m.c===c);
     if (mv && mv.type!=='self') cell.classList.add(p && p.faceUp ? 'target' : 'highlight');
     if (fogV && p && !p.faceUp && !gameOver && !busy && current === playerColor && canFlipHere(playerColor, r, c)) cell.classList.add('canflip');
@@ -1648,12 +1650,13 @@ function executeAction(a, ultFlag, revealed) {
   // 暗吃：先翻開目標並顯示翻牌動畫，稍等後再結算吃/被吃
   const tgt = board[a.r][a.c];
   if (!revealed && a.type==='dark' && tgt && !tgt.faceUp && revealDelay > 0) {
+    if (fogOn() && current !== playerColor) visFreeze = visionSet(playerColor);
     reveal(a.r, a.c);
     busy = true; possibleMoves = []; selected = {...a.from};
     render();
     setStatus(fogOn() && !visionSet(playerColor).has(a.r*COLS+a.c) ? '對手翻開了一顆棋…' : `翻開 ${label(tgt)}…`);
     const id = gameId;
-    setTimeout(() => { if (id !== gameId) return; busy = false; executeAction(a, ultFlag, true); }, revealDelay);
+    setTimeout(() => { visFreeze = null; if (id !== gameId) return; busy = false; executeAction(a, ultFlag, true); }, revealDelay);
     return;
   }
   const from = a.from, p = board[from.r][from.c];
