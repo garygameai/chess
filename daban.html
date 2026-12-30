@@ -1328,7 +1328,7 @@ const COLN = {r: '紅', b: '黑'};
 const NET = window.DabanNet = { on: false, started: false, myColor: null, applying: false, send() {}, hash() { return ''; }, timeout() {}, oppLate: false };
 NET.hash = () => { const st = game.st; let s = st.turn + st.ply + ':' + st.delayed.length + ':'; for (let y = 0; y < 10; y++) for (let x = 0; x < 9; x++) { const p = st.b[y][x]; s += p ? p.c + p.t + (p.talent | 0) + (p.limit | 0) + (p.stun | 0) + (p.shield | 0) + ',' : '.'; } let h = 7; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0; return h.toString(16); };
 NET.mine = () => !NET.on || (NET.started && game.st.turn === NET.myColor);
-NET.dbg = () => ({ game, click, get sel() { return sel; }, get acts() { return acts; }, X });
+NET.dbg = () => ({ game, click, render, get sel() { return sel; }, get acts() { return acts; }, X });
 NET.getOver = () => !!game.st.over;
 NET.finish = (winner, msg) => { const st = game.st; if (st.over) return; st.over = { winner, msg }; addLog('★ ' + msg); sel = null; acts = []; render(); };
 NET.newGame = () => { $('selMode').value = 'pvp'; newGame(); };
@@ -1373,6 +1373,39 @@ let FLIP = false;   // 己方永遠在下面：執黑時整個盤面轉 180 度�
 const DX = x => FLIP ? 8 - x : x, DY = y => FLIP ? 9 - y : y;
 function pos(x, y, d) { return {left: (PAD + DX(x) * U - d / 2) + 'px', top: (PAD + DY(y) * U - d / 2) + 'px'}; }
 
+
+// ---------- 明顯提示：輪到你、將軍 ----------
+function bigText(txt, col, top, ms, size) {
+  try {
+    const e = document.createElement('div'); e.textContent = txt;
+    e.style.cssText = `position:fixed;left:50%;top:${top}%;z-index:400;pointer-events:none;white-space:nowrap;font-weight:900;letter-spacing:.18em;font-size:${size || 'clamp(2rem,9vw,4.2rem)'};color:#fff;text-shadow:0 4px 0 ${col},0 0 22px ${col},0 0 6px #000;opacity:0`;
+    document.body.appendChild(e);
+    e.animate([{ opacity: 0, transform: 'translate(-50%,-50%) scale(.6)' }, { opacity: 1, transform: 'translate(-50%,-50%) scale(1.12)', offset: .2 }, { opacity: 1, transform: 'translate(-50%,-50%) scale(1)', offset: .75 }, { opacity: 0, transform: 'translate(-50%,-50%) scale(1.05)' }], { duration: ms, fill: 'forwards' });
+    setTimeout(() => e.remove(), ms + 60);
+  } catch (e) {}
+}
+function turnSweep(c) {
+  try {
+    const red = c === 'r', cols = red ? ['#e74c3c', '#ff7b6b', '#c0392b', '#ffb3a8'] : ['#c3ccd6', '#6d7886', '#2b313b', '#e8edf2'];
+    const wrap = document.createElement('div'); wrap.style.cssText = 'position:fixed;inset:0;z-index:390;pointer-events:none;overflow:hidden';
+    [[8, 10], [19, 6], [28, 14], [41, 8], [52, 12], [63, 6], [72, 10], [84, 8]].forEach(([top, h], i) => {
+      const e = document.createElement('div'), len = 40 + (i * 37) % 45, delay = (i * 53) % 260;
+      e.style.cssText = `position:absolute;left:0;top:${top}%;height:${h * .5}vh;width:${len}vw;background:linear-gradient(90deg,transparent,${cols[i % 4]} 30%,${cols[i % 4]});border-radius:0 999px 999px 0;opacity:.9;transform:translateX(-110%)`;
+      wrap.appendChild(e); e.animate([{ transform: 'translateX(-110%)' }, { transform: `translateX(${100 / len * 100 + 10}%)` }], { duration: 760, delay, easing: 'cubic-bezier(.2,.7,.3,1)', fill: 'both' });
+    });
+    document.body.appendChild(wrap); setTimeout(() => wrap.remove(), 1300);
+    bigText(`輪到你了　${COLN[c]}方`, red ? '#7a1f17' : '#0e1013', 50, 1200, 'clamp(1.6rem,6vw,3rem)');
+  } catch (e) {}
+}
+let annKey = '', chkKey = '';
+function announce() {
+  const st = game.st; if (st.over) return;
+  const chk = X.inCheck(st, st.turn), ck = (NET.gameNo | 0) + ':' + st.ply + ':' + st.turn;
+  let delay = 0;
+  if (chk && ck !== chkKey) { chkKey = ck; const by = st.turn === 'r' ? 'b' : 'r'; bigText('將軍！', by === 'r' ? '#c0392b' : '#222', 38, 1100); fxShake(); delay = 900; }
+  const mineTurn = NET.on ? (NET.started && st.turn === NET.myColor) : (!!aiColor() && st.turn !== aiColor() && st.ply > 0);
+  if (mineTurn && ck !== annKey) { annKey = ck; const c = st.turn; if (delay) setTimeout(() => { if (!game.st.over) turnSweep(c); }, delay); else turnSweep(c); }
+}
 // ---------- 繪製 ----------
 function render() {
   const st = game.st, seen = new Set(), D = U * 0.88;
@@ -1405,7 +1438,7 @@ function render() {
   $('btnLim').disabled = !(canAct && p && !game.sess && p.c === st.turn && p.stun === 0 && p.limit === 0 && p.talent >= X.limitCost(p));
   $('btnLim').textContent = `極限威能（${p ? X.limitCost(p) : 3}點）`;
   $('btnEnd').disabled = !(canAct && game.sess && !(game.sess.squad && chk)); $('btnCan').disabled = !(canAct && sel && !game.sess);
-  playEngineFx();
+  playEngineFx(); announce();
   if (isAITurn() && !thinking) setTimeout(maybeAI, 350);
   info(p);
   for (const c of ['r', 'b']) { const row = $(c === 'r' ? 'capR' : 'capB'); row.innerHTML = `<b style="color:var(--mut)">${COLN[c]}方損失：</b>` + st.caps[c].map(q => `<span class="chip ${c}">${X.NAME[q.t][c === 'r' ? 0 : 1]}${q.summoned ? '*' : ''}</span>`).join(''); }
@@ -1496,13 +1529,15 @@ function getWorker() {
   } catch (e) { worker = false; }
   return worker || null;
 }
+let aiT0 = 0;
 function maybeAI() {
-  if (!isAITurn() || thinking) return; thinking = true; const tk = ++aiToken; render();
+  if (!isAITurn() || thinking) return; thinking = true; aiT0 = Date.now(); const tk = ++aiToken; render();
   const level = +$('selLv').value, w = getWorker();
   if (w) { w.postMessage({token: tk, level, st: JSON.parse(JSON.stringify(game.st)), sess: game.sess ? JSON.parse(JSON.stringify(game.sess)) : null}); return; }
   setTimeout(() => { if (tk !== aiToken) return; let r = null; try { r = XAI.choose(game, level, {ms: Math.min(XAI.LEVELS[level].ms, 1500)}); } catch (e) {} onAIResult({token: tk, a: r && r.a ? {kind: r.a.kind, fx: r.a.fx, fy: r.a.fy, tx: r.a.tx, ty: r.a.ty, key: (r.a.kind === 'limit' || r.a.kind === 'end') ? null : X.actKey(r.a)} : null}); }, 30);
 }
-function onAIResult(d) {
+function onAIResult(d) { const wait = 500 - (Date.now() - aiT0); if (wait > 0) setTimeout(() => onAIResult2(d), wait); else onAIResult2(d); }
+function onAIResult2(d) {
   if (d.token !== aiToken) return; thinking = false;
   if (!isAITurn()) { render(); return; }
   const a = d.a; let ok = false;

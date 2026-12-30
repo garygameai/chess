@@ -1770,10 +1770,10 @@ function hasAnyAction(col) {
   return false;
 }
 
-function turnSweep() {
+function turnSweep(col) {
   if (noAnim || typeof document.createElement !== 'function') return;
   try {
-    const col = playerColor, red = col === 'red';
+    col = col || playerColor; const red = col === 'red';
     const wrap = document.createElement('div');
     wrap.style.cssText = 'position:fixed;inset:0;z-index:300;pointer-events:none;overflow:hidden';
     const cols = red ? ['#e74c3c','#ff7b6b','#c0392b','#ffb3a8'] : ['#c3ccd6','#6d7886','#2b313b','#e8edf2'];
@@ -1835,7 +1835,7 @@ function endTurn() {
   }
   passes = 0;
   render();
-  if (!sim && fogOn() && (vsAI || ON.active) && current === playerColor && !ON.remote) turnSweep();
+  if (!sim) { const mc = ON.active ? ON.myColor : (fogOn() && vsAI ? playerColor : null); if (mc && current === mc) turnSweep(mc); }   // 輪到你：所有線上模式、迷霧對電腦都要有明顯提示
   if (vsAI && current !== playerColor) {
     setStatus('AI 思考中…');
     setTimeout(aiStep, aiDelay);
