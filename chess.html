@@ -285,11 +285,13 @@
       <button class="btn btn-primary" id="dAI">對戰電腦</button>
       <button class="btn btn-primary" id="dOnline">線上對戰（房間碼）</button>
       <div class="note" id="dOnNote" style="display:none">
+        <div id="dMsg">按下面的按鈕開始連線</div>
         <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:center">
           <button class="btn btn-gold" id="dRand">隨機配對</button>
           <button class="btn btn-primary" id="dCreate">建立房間</button>
           <input id="dCode" maxlength="4" inputmode="numeric" placeholder="房間碼" style="width:96px;padding:8px;border-radius:8px;border:1px solid #555;background:#0d0f13;color:#fff;font-size:1rem;text-align:center">
           <button class="btn btn-secondary" id="dJoin">加入</button>
+          <button class="btn btn-danger" id="dCancel" style="display:none">取消</button>
         </div>
       </div>
       <div class="lvls" id="dPick" style="display:none">
@@ -307,14 +309,16 @@
     $('dabanCard').onclick=function(){show('d');window.scrollTo(0,0)};
     $('dBack').onclick=function(){show('home')};
     $('dAI').onclick=function(){$('dPick').style.display='grid'};
-    function go(m,l,x){$('dabanFrame').src='daban.html?m='+m+'&lv='+l+(x||'');$('dabanPlay').style.display='block';}
+    function go(m,l,x){$('dabanFrame').src='daban.html?m='+m+'&lv='+l+(x||'');if(m==='online'){$('dabanPlay').style.display='none';$('dMsg').textContent='連線中…';$('dCancel').style.display='';}else $('dabanPlay').style.display='block';}
+    function stopNet(){$('dabanFrame').src='about:blank';$('dabanPlay').style.display='none';$('dCancel').style.display='none';}
+    $('dCancel').onclick=function(){stopNet();$('dMsg').textContent='已取消';};
     document.querySelector('[data-dm="pvp"]').onclick=function(){go('pvp','4')};
     $('dOnline').onclick=function(){var n=$('dOnNote');n.style.display=n.style.display==='none'?'':'none'};
     $('dRand').onclick=function(){go('online','4','&act=random')};
     $('dCreate').onclick=function(){go('online','4','&act=create')};
     $('dJoin').onclick=function(){var v=$('dCode').value.trim();if(!/^\d{4}$/.test(v)){alert('房間碼是 4 位數字');return}go('online','4','&act=join&code='+v)};
     document.querySelectorAll('[data-dl]').forEach(function(b){b.onclick=function(){go(Math.random()<.5?'red':'black',b.dataset.dl)}});
-    addEventListener('message',function(e){if(e.data==='closeDaban'){$('dabanPlay').style.display='none';$('dabanFrame').src='about:blank';}});
+    addEventListener('message',function(e){if(e.data&&e.data.dabanNet==='msg'){$('dMsg').textContent=e.data.text;return}if(e.data&&e.data.dabanNet==='start'){$('dabanPlay').style.display='block';$('dCancel').style.display='none';return}if(e.data==='closeDaban'){$('dCancel').style.display='none';$('dabanPlay').style.display='none';$('dabanFrame').src='about:blank';}});
   })();
   </script>
 

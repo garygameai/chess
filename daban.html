@@ -698,13 +698,14 @@ if (qp.get('m') === 'online' && NET) {
   const mk = r => r + 'm', oppRole = () => role === 'a' ? 'b' : 'a';
   const W = (path, v) => set(ref(db, 'mp/' + code + '/' + path), v);
   const theirs = () => G[mk(oppRole())] || {};
-  const msg = t => { $('netMsg').textContent = t; };
+  const EMB = parent !== window;   // 被小盤的選模式頁嵌入時：狀態訊息顯示在選單上，不跳這個視窗
+  const msg = t => { if (EMB) parent.postMessage({dabanNet: 'msg', text: t}, '*'); else $('netMsg').textContent = t; };
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const COL = {r: '紅', b: '黑'};
   const colorOf = () => (NET.gameNo % 2 === 0) === (role === 'a') ? 'r' : 'b';   // 第 0 局 a 執紅，之後每局交換
   const WQ = 'lobby/waiting/daban', STALE = 45000;
   $('selMode').value = 'pvp';
-  $('netLobby').classList.add('show');
+  if (!EMB) $('netLobby').classList.add('show');
   for (const id of ['selMode', 'selLv', 'btnNew']) { const e = $(id); if (e) e.style.display = 'none'; }
   $('netBack').onclick = () => { if (parent !== window) parent.postMessage('closeDaban', '*'); else location.href = 'chess.html'; };
 
@@ -786,7 +787,7 @@ if (qp.get('m') === 'online' && NET) {
   }
   function begin(n) {
     NET.on = true; NET.gameNo = n; NET.myColor = colorOf(); NET.started = true; NET.lastAct = Date.now();
-    $('netLobby').classList.remove('show'); $('netBar').style.display = 'flex';
+    $('netLobby').classList.remove('show'); $('netBar').style.display = 'flex'; if (EMB) parent.postMessage({dabanNet: 'start'}, '*');
     NET.newGame();
     document.getElementById('log').insertAdjacentHTML('afterbegin', '');
     bar();
