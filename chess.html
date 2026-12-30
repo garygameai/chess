@@ -94,6 +94,8 @@
   .captured .mini { width: 28px; height: 28px; border-radius: 50%; font-size: 13px; display: flex; align-items: center; justify-content: center; font-weight: 700; color: #fff; }
   .sk { font-size: .78rem; line-height: 1.45; margin-top: 5px; color: var(--muted); }
   .sk b { color: var(--text); } .sk.cur { color: var(--text); background: rgba(241,196,15,.12); border-radius: 4px; padding: 1px 3px; }
+  #helpBtn { display:none; }
+  body.ingame #helpBtn { display:block; }
   .help-toggle { position: fixed; bottom: 12px; right: 12px; width: 42px; height: 42px; border-radius: 50%; background: var(--gold); color: #222; border: none; font-size: 1.2rem; font-weight: bold; cursor: pointer; box-shadow: 0 4px 12px rgba(0,0,0,.3); }
   .modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.7); z-index: 100; align-items: center; justify-content: center; padding: 12px; }
   .modal.show { display: flex; }
@@ -281,12 +283,19 @@
     <div class="menu">
       <button class="btn btn-primary" data-dm="pvp">雙人同機</button>
       <button class="btn btn-primary" id="dAI">對戰電腦</button>
-      <button class="btn btn-gold" id="dOnline">線上對戰（隨機配對／房間碼）</button>
+      <button class="btn btn-primary" id="dOnline">線上對戰（房間碼）</button>
+      <div class="note" id="dOnNote" style="display:none">
+        <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:center">
+          <button class="btn btn-gold" id="dRand">隨機配對</button>
+          <button class="btn btn-primary" id="dCreate">建立房間</button>
+          <input id="dCode" maxlength="4" inputmode="numeric" placeholder="房間碼" style="width:96px;padding:8px;border-radius:8px;border:1px solid #555;background:#0d0f13;color:#fff;font-size:1rem;text-align:center">
+          <button class="btn btn-secondary" id="dJoin">加入</button>
+        </div>
+      </div>
       <div class="lvls" id="dPick" style="display:none">
         <button class="btn btn-secondary" data-dl="1">簡單</button><button class="btn btn-secondary" data-dl="2">普通</button>
         <button class="btn btn-secondary" data-dl="3">困難</button><button class="btn btn-secondary" data-dl="4">最難</button>
       </div>
-      <button class="btn btn-secondary" id="dRules">遊戲規則</button>
       <button class="btn btn-secondary" id="dBack">← 回選擇模式</button>
     </div>
   </div>
@@ -298,10 +307,12 @@
     $('dabanCard').onclick=function(){show('d');window.scrollTo(0,0)};
     $('dBack').onclick=function(){show('home')};
     $('dAI').onclick=function(){$('dPick').style.display='grid'};
-    function go(m,l){$('dabanFrame').src='daban.html?m='+m+'&lv='+l;$('dabanPlay').style.display='block';}
+    function go(m,l,x){$('dabanFrame').src='daban.html?m='+m+'&lv='+l+(x||'');$('dabanPlay').style.display='block';}
     document.querySelector('[data-dm="pvp"]').onclick=function(){go('pvp','4')};
-    $('dRules').onclick=function(){go('rules','4')};
-    $('dOnline').onclick=function(){go('online','4')};
+    $('dOnline').onclick=function(){var n=$('dOnNote');n.style.display=n.style.display==='none'?'':'none'};
+    $('dRand').onclick=function(){go('online','4','&act=random')};
+    $('dCreate').onclick=function(){go('online','4','&act=create')};
+    $('dJoin').onclick=function(){var v=$('dCode').value.trim();if(!/^\d{4}$/.test(v)){alert('房間碼是 4 位數字');return}go('online','4','&act=join&code='+v)};
     document.querySelectorAll('[data-dl]').forEach(function(b){b.onclick=function(){go(Math.random()<.5?'red':'black',b.dataset.dl)}});
     addEventListener('message',function(e){if(e.data==='closeDaban'){$('dabanPlay').style.display='none';$('dabanFrame').src='about:blank';}});
   })();
@@ -1910,6 +1921,7 @@ $('btnVsAI').addEventListener('click', () => newGame(true));
 $('btn2P').addEventListener('click', () => newGame(false));
 $('btnCancel').addEventListener('click', () => { if (!sess) { deselect(); setStatus('已取消'); } });
 $('tilt').addEventListener('input', e => document.documentElement.style.setProperty('--tilt', e.target.value + 'deg'));
+new MutationObserver(() => document.body.classList.toggle('ingame', $('gameView').style.display !== 'none')).observe($('gameView'), { attributes: true, attributeFilter: ['style'] });
 $('helpBtn').addEventListener('click', () => $('helpModal').classList.add('show'));
 $('skillTable').innerHTML = Object.keys(SKILL).map(t => {
   const s = SKILL[t];

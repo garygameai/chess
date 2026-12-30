@@ -83,6 +83,15 @@ button:disabled{opacity:.4;cursor:default}
 .opts{display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap}.opts select{flex:1;min-width:120px;background:#1b2233;color:#e8ecf5;border:1px solid var(--line);border-radius:8px;padding:7px 8px;font-size:14px}
 .think{color:#ffd54a;margin-left:10px}
 a.home{color:#fff;text-decoration:none;display:block;text-align:center}
+
+.help-toggle{position:fixed;bottom:12px;right:12px;width:42px;height:42px;border-radius:50%;background:var(--gold);color:#222;border:none;font-size:1.2rem;font-weight:bold;cursor:pointer;box-shadow:0 4px 12px rgba(0,0,0,.3);z-index:50}
+.modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:500;align-items:center;justify-content:center;padding:12px}
+.modal.show{display:flex}
+.modal-content{background:var(--panel);border-radius:16px;padding:20px;max-width:600px;max-height:85vh;overflow-y:auto;border:1px solid var(--line)}
+.modal-content h2{margin:0 0 12px;color:var(--gold)}
+.modal-content li{font-size:.88rem;line-height:1.5;margin-bottom:6px}
+.skill-list{list-style:none;margin:0;padding:0}.skill-list li{padding:6px 0;border-bottom:1px solid var(--line)}
+.modal-content .b-new{width:100%;margin-top:12px}
 </style></head><body>
 <header>
   <h1>大招版象棋 V3・大盤</h1>
@@ -106,7 +115,6 @@ a.home{color:#fff;text-decoration:none;display:block;text-align:center}
         <button class="b-lim" id="btnLim" disabled>極限威能（3點）</button>
         <button class="b-end" id="btnEnd" disabled>結束回合</button>
         <button class="b-can" id="btnCan" disabled>取消選擇</button>
-        <button class="b-can" id="btnRules">遊戲規則</button>
         <button class="b-new" id="btnNew">新遊戲</button>
         <button class="b-back"><a class="home" href="chess.html" id="homeLink" onclick="if(parent!==window){parent.postMessage('closeDaban','*');return false;}">← 返回</a></button>
       </div>
@@ -132,19 +140,23 @@ a.home{color:#fff;text-decoration:none;display:block;text-align:center}
     <button class="b-can" id="netBack">← 返回</button>
   </div>
 </div></div>
-<div class="overlay" id="rulesOv"><div class="box" style="max-width:min(620px,94vw);max-height:86vh;overflow:auto;text-align:left">
-<h2 style="text-align:center">大盤大招版象棋 規則</h2>
-<div id="rulesBody" style="font-size:14px;line-height:1.75">
-<p><b>基本</b>：標準 9×10 象棋，將軍制。被將軍時必須解除；無路可走（將死）或帥／將被吃就輸。紅方先行。</p>
-<p><b>天賦點</b>：「吃」（棋子走到敵人所在格）+1 點，並可再走一步的加成；「殺」（範圍、路徑、技能擊殺、重生以外的擊殺）不得點、不加步。點數存在棋子身上，棋子被吃就沒了。</p>
-<p><b>大招</b>：耗 1 點，使用該棋種的技能（見畫面上的「選取的棋子」）。<b>極限威能</b>：耗 3 點（兵 2 點），持續自己 2 回合（相 3 回合），期間一般走法和大招都變強。</p>
-<p><b>將軍</b>：走完一步讓對方被將軍時，畫面中央會喊「將軍！」，棋盤同時抖動。</p>
-<p><b>帥／將</b>：可以對臉，對臉時可直接吃對方（飛將）。號令：周圍九宮格己方棋子各可再走一步；被將軍時也能用，但要能解除將軍。極限「附身」：和任一己方棋子換位，期間無敵，結束後回九宮中心並有一層護盾。</p>
-<p><b>仕／士</b>：斜走一格，可出九宮。<b>相／象</b>：田字，不過河；大招眩暈周圍九宮格敵人 2 回合。<b>車</b>：直線；大招衝撞並眩暈周圍；極限橫掃最多殺 3 個。<b>馬</b>：日字；大招衝撞；極限可殺馬腳。<b>炮</b>：隔子吃；大招轟擊，四個十字格下一手落彈。</p>
-<p><b>兵</b>：沒有主動大招。被殺時若有 1 點以上天賦，耗 1 點，過兩手後在原地重生（敵人占位就吃掉，吃到帥將就贏）。極限可召回陣亡的兵成為暗影兵：敵人吃它不給點，己方吃己方暗影兵會拿走它的點數。</p>
-<p><b>時間</b>：線上對戰和對電腦時，你每一步限時 45 秒，超時直接判負。雙人同機不計時。電腦每步至少想 0.5 秒。</p>
-<p><b>其他</b>：己方永遠在畫面下方（執黑時整個盤面轉過來）。輪到你時會有色帶橫掃提示。</p>
-</div><button class="b-new" id="rulesClose" style="margin-top:10px;width:100%">關閉</button></div></div>
+<button class="help-toggle" id="helpBtn">?</button>
+<div class="modal" id="helpModal"><div class="modal-content">
+  <h2>大盤大招版象棋 規則</h2>
+  <ul class="skill-list">
+    <li><b>基礎</b>：標準 9×10 象棋，將軍制。被將軍時必須解除；無路可走（將死）或帥／將被吃就輸。紅方先行。</li>
+    <li><b>吃 vs 殺</b>：吃＝棋子走到敵人所在格，+1 天賦點，並有再走一步的加成；殺＝其他擊殺方式（範圍、路徑、技能擊殺），不得點、不加步。天賦點存在棋子身上，棋子被吃就沒了。</li>
+    <li><b>大招</b>：花 1 點天賦，選棋後按「使用大招」再選目標（取消不扣點）。</li>
+    <li><b>極限威能</b>：花該棋子 3 點天賦（兵 2 點），持續自己 2 個回合（相 3 個回合），一般技能與大招都強化。連動技能中可按「結束回合」提前結束。</li>
+    <li><b>將軍</b>：走完一步讓對方被將軍時，畫面中央會喊「將軍！」，棋盤同時抖動。</li>
+    <li><b>眩暈</b>：被眩暈的棋子在持續回合內不能移動。</li>
+    <li><b>時間限制</b>：線上對戰與對電腦時，玩家每一步（含連動技能）限時 45 秒，超時判負。對電腦時電腦思考不計時（但至少想 0.5 秒）；雙人同機不限時。</li>
+    <li><b>畫面</b>：己方永遠在下面，只用顏色區分（執黑時整個盤面轉過來）。輪到你時會有色帶橫掃提示。</li>
+  </ul>
+  <h2 style="margin-top:14px">各角色技能</h2>
+  <ul class="skill-list" id="skillTable"></ul>
+  <button class="b-new" onclick="document.getElementById('helpModal').classList.remove('show')">關閉</button>
+</div></div>
 <div class="overlay" id="ov"><div class="box"><h2 id="ovT"></h2><p id="ovM"></p><button class="b-new" id="ovNew">再來一局</button></div></div>
 <div class="toast" id="toast"></div>
 <script>
@@ -708,6 +720,7 @@ if (qp.get('m') === 'online' && NET) {
     me = c.user.uid; msg('已連線，可以隨機配對或建立／加入房間');
     for (const id of ['netRandom', 'netCreate', 'netJoin']) $(id).disabled = false;
     const r = qp.get('room'); if (/^\d{4}$/.test(r || '')) { $('netCode').value = r; $('netJoin').click(); }
+    const act = qp.get('act'); if (act === 'random') $('netRandom').click(); else if (act === 'create') $('netCreate').click(); else if (act === 'join') { $('netCode').value = qp.get('code') || ''; $('netJoin').click(); }
   }).catch(e => msg('連線失敗：' + (e.code || e.message)));
 
   const lock = on => { for (const id of ['netRandom', 'netCreate', 'netJoin']) $(id).disabled = on; };
@@ -1620,10 +1633,10 @@ NET.applyRemote = ev => {
 };
 $('btnCan').onclick = () => { if (game.sess) return; sel = null; acts = []; mode = 'move'; render(); };
 $('btnNew').onclick = () => { if (NET.on) return; if (confirm('確定要開新遊戲嗎？')) newGame(); };
-$('btnRules').onclick = () => $('rulesOv').classList.add('show');
-const RULES_ONLY = new URLSearchParams(location.search).get('m') === 'rules';
-$('rulesClose').onclick = () => { $('rulesOv').classList.remove('show'); if (RULES_ONLY && parent !== window) parent.postMessage('closeDaban', '*'); };
-if (RULES_ONLY) $('rulesOv').classList.add('show');
+const SK_NAME = {G: '帥／將', A: '仕／士', E: '相／象', R: '車', H: '馬', C: '炮', S: '兵／卒'};
+$('skillTable').innerHTML = ['G', 'A', 'E', 'R', 'H', 'C', 'S'].map(k => { const s = SKILL[k]; return `<li><b>${SK_NAME[k]}</b><br>${s.n}<br>${s.u ? '大招：' + s.u : ''}<br>極限：${s.ln}<br>極限大招：${s.lu}</li>`; }).join('');
+$('helpBtn').onclick = () => $('helpModal').classList.add('show');
+$('helpModal').onclick = e => { if (e.target === $('helpModal')) $('helpModal').classList.remove('show'); };
 $('ovNew').onclick = () => { if (NET.on) NET.rematch(); else newGame(); };
 $('btnCopy').onclick = async () => { const t = [...$('log').children].map(d => d.textContent).join('\n'); try { await navigator.clipboard.writeText(t); toast('已複製戰報'); } catch (e) { toast('複製失敗'); } };
 window.addEventListener('resize', () => { layout(); render(); });
