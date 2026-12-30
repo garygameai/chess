@@ -286,6 +286,7 @@
         <button class="btn btn-secondary" data-dl="1">簡單</button><button class="btn btn-secondary" data-dl="2">普通</button>
         <button class="btn btn-secondary" data-dl="3">困難</button><button class="btn btn-secondary" data-dl="4">最難</button>
       </div>
+      <button class="btn btn-secondary" id="dRules">遊戲規則</button>
       <button class="btn btn-secondary" id="dBack">← 回選擇模式</button>
     </div>
   </div>
@@ -299,6 +300,7 @@
     $('dAI').onclick=function(){$('dPick').style.display='grid'};
     function go(m,l){$('dabanFrame').src='daban.html?m='+m+'&lv='+l;$('dabanPlay').style.display='block';}
     document.querySelector('[data-dm="pvp"]').onclick=function(){go('pvp','4')};
+    $('dRules').onclick=function(){go('rules','4')};
     $('dOnline').onclick=function(){go('online','4')};
     document.querySelectorAll('[data-dl]').forEach(function(b){b.onclick=function(){go(Math.random()<.5?'red':'black',b.dataset.dl)}});
     addEventListener('message',function(e){if(e.data==='closeDaban'){$('dabanPlay').style.display='none';$('dabanFrame').src='about:blank';}});

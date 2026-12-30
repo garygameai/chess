@@ -1621,7 +1621,9 @@ NET.applyRemote = ev => {
 $('btnCan').onclick = () => { if (game.sess) return; sel = null; acts = []; mode = 'move'; render(); };
 $('btnNew').onclick = () => { if (NET.on) return; if (confirm('確定要開新遊戲嗎？')) newGame(); };
 $('btnRules').onclick = () => $('rulesOv').classList.add('show');
-$('rulesClose').onclick = () => $('rulesOv').classList.remove('show');
+const RULES_ONLY = new URLSearchParams(location.search).get('m') === 'rules';
+$('rulesClose').onclick = () => { $('rulesOv').classList.remove('show'); if (RULES_ONLY && parent !== window) parent.postMessage('closeDaban', '*'); };
+if (RULES_ONLY) $('rulesOv').classList.add('show');
 $('ovNew').onclick = () => { if (NET.on) NET.rematch(); else newGame(); };
 $('btnCopy').onclick = async () => { const t = [...$('log').children].map(d => d.textContent).join('\n'); try { await navigator.clipboard.writeText(t); toast('已複製戰報'); } catch (e) { toast('複製失敗'); } };
 window.addEventListener('resize', () => { layout(); render(); });
