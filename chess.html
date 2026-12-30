@@ -278,27 +278,30 @@
   </div>
 
   <div id="dabanView" class="view" style="display:none">
-    <h1>大盤大招版象棋</h1>
-    <div class="home-sub">標準 9×10 ・ 選擇對戰方式</div>
+    <h1>大盤大招版</h1>
+    <div class="home-sub">9×10 標準象棋＋天賦大招＋極限威能</div>
     <div class="menu">
-      <button class="btn btn-primary" data-dm="pvp">雙人同機</button>
-      <button class="btn btn-primary" id="dAI">對戰電腦</button>
+      <button class="btn btn-gold" id="dRules">遊戲規則</button>
+      <button class="btn btn-primary" data-dm="pvp">雙人模式</button>
+      <button class="btn btn-primary" id="dAI">對戰 AI</button>
+      <div class="lvls" id="dPick" style="display:none">
+        <button class="btn btn-secondary" data-dl="1">簡單</button>
+        <button class="btn btn-secondary" data-dl="2">中等</button>
+        <button class="btn btn-secondary" data-dl="3">困難</button>
+        <button class="btn btn-secondary" data-dl="4">最難</button>
+      </div>
       <button class="btn btn-primary" id="dOnline">線上對戰（房間碼）</button>
       <div class="note" id="dOnNote" style="display:none">
-        <div id="dMsg">按下面的按鈕開始連線</div>
-        <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:center">
+        <div id="dMsg">可以隨機配對或建立／加入房間</div>
+        <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
           <button class="btn btn-gold" id="dRand">隨機配對</button>
           <button class="btn btn-primary" id="dCreate">建立房間</button>
           <input id="dCode" maxlength="4" inputmode="numeric" placeholder="房間碼" style="width:96px;padding:8px;border-radius:8px;border:1px solid #555;background:#0d0f13;color:#fff;font-size:1rem;text-align:center">
           <button class="btn btn-secondary" id="dJoin">加入</button>
-          <button class="btn btn-danger" id="dCancel" style="display:none">取消</button>
+          <button class="btn btn-secondary" id="dCancel" style="display:none">取消</button>
         </div>
       </div>
-      <div class="lvls" id="dPick" style="display:none">
-        <button class="btn btn-secondary" data-dl="1">簡單</button><button class="btn btn-secondary" data-dl="2">普通</button>
-        <button class="btn btn-secondary" data-dl="3">困難</button><button class="btn btn-secondary" data-dl="4">最難</button>
-      </div>
-      <button class="btn btn-secondary" id="dBack">← 回選擇模式</button>
+      <button class="btn btn-danger" id="dBack">← 返回首頁</button>
     </div>
   </div>
   <div id="dabanPlay" style="display:none;position:fixed;inset:0;z-index:300;background:#10131a"><iframe id="dabanFrame" style="width:100%;height:100%;border:0" title="大盤"></iframe></div>
@@ -308,7 +311,8 @@
     function show(v){$('homeView').style.display=v==='home'?'':'none';$('dabanView').style.display=v==='d'?'':'none';}
     $('dabanCard').onclick=function(){show('d');window.scrollTo(0,0)};
     $('dBack').onclick=function(){show('home')};
-    $('dAI').onclick=function(){$('dPick').style.display='grid'};
+    $('dAI').onclick=function(){var p=$('dPick');p.style.display=p.style.display==='none'?'':'none'};
+    $('dRules').onclick=function(){go('rules','4')};
     function go(m,l,x){$('dabanFrame').src='daban.html?m='+m+'&lv='+l+(x||'');if(m==='online'){$('dabanPlay').style.display='none';$('dMsg').textContent='連線中…';$('dCancel').style.display='';}else $('dabanPlay').style.display='block';}
     function stopNet(){$('dabanFrame').src='about:blank';$('dabanPlay').style.display='none';$('dCancel').style.display='none';}
     $('dCancel').onclick=function(){stopNet();$('dMsg').textContent='已取消';};

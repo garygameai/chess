@@ -155,7 +155,7 @@ a.home{color:#fff;text-decoration:none;display:block;text-align:center}
   </ul>
   <h2 style="margin-top:14px">各角色技能</h2>
   <ul class="skill-list" id="skillTable"></ul>
-  <button class="b-new" onclick="document.getElementById('helpModal').classList.remove('show')">關閉</button>
+  <button class="b-new" id="helpClose">關閉</button>
 </div></div>
 <div class="overlay" id="ov"><div class="box"><h2 id="ovT"></h2><p id="ovM"></p><button class="b-new" id="ovNew">再來一局</button></div></div>
 <div class="toast" id="toast"></div>
@@ -1637,7 +1637,11 @@ $('btnNew').onclick = () => { if (NET.on) return; if (confirm('確定要開新�
 const SK_NAME = {G: '帥／將', A: '仕／士', E: '相／象', R: '車', H: '馬', C: '炮', S: '兵／卒'};
 $('skillTable').innerHTML = ['G', 'A', 'E', 'R', 'H', 'C', 'S'].map(k => { const s = SKILL[k]; return `<li><b>${SK_NAME[k]}</b><br>${s.n}<br>${s.u ? '大招：' + s.u : ''}<br>極限：${s.ln}<br>極限大招：${s.lu}</li>`; }).join('');
 $('helpBtn').onclick = () => $('helpModal').classList.add('show');
-$('helpModal').onclick = e => { if (e.target === $('helpModal')) $('helpModal').classList.remove('show'); };
+const RULES_ONLY = new URLSearchParams(location.search).get('m') === 'rules';
+const closeHelp = () => { $('helpModal').classList.remove('show'); if (RULES_ONLY && parent !== window) parent.postMessage('closeDaban', '*'); };
+$('helpModal').onclick = e => { if (e.target === $('helpModal')) closeHelp(); };
+$('helpClose').onclick = closeHelp;
+if (RULES_ONLY) $('helpModal').classList.add('show');
 $('ovNew').onclick = () => { if (NET.on) NET.rematch(); else newGame(); };
 $('btnCopy').onclick = async () => { const t = [...$('log').children].map(d => d.textContent).join('\n'); try { await navigator.clipboard.writeText(t); toast('已複製戰報'); } catch (e) { toast('複製失敗'); } };
 window.addEventListener('resize', () => { layout(); render(); });
